@@ -1,27 +1,53 @@
 <!doctype html>
-<meta charset="utf-8">
+<meta charset="utf-8" />
 <title>行间 · HTML5 字幕测试</title>
-<style>body{margin:5vh auto;width:min(920px,94vw);background:#f7f7f3;color:#203629;font:16px system-ui}video{width:100%;border-radius:14px}button{padding:12px}</style>
+<style>
+  body {
+    margin: 5vh auto;
+    width: min(920px, 94vw);
+    background: #f7f7f3;
+    color: #203629;
+    font: 16px system-ui;
+  }
+  video {
+    width: 100%;
+    border-radius: 14px;
+  }
+  button {
+    padding: 12px;
+  }
+</style>
 <h2>行间 · HTML5 字幕测试</h2>
-<video muted autoplay playsinline></video><p id="state"></p>
+<video muted autoplay playsinline></video>
+<p id="state"></p>
 <button id="next">下一句</button>
 <script>
-const video=document.querySelector('video'),canvas=document.createElement('canvas');
-canvas.width=960;canvas.height=540;
-const ctx=canvas.getContext('2d');
-const track=video.addTextTrack('subtitles','English','en');
-const lines=['The river bends around the old town.','We cross the bridge before sunrise.','The first train arrives at six.'];
-let n=0;
-function next(){
-  if(track.cues?.length)track.removeCue(track.cues[0]);
-  track.addCue(new VTTCue(0,3600,lines[n++%3]));
-}
-track.mode='hidden';next();
-document.querySelector('#next').onclick=next;
-video.srcObject=canvas.captureStream(5);
-setInterval(()=>{
-  ctx.fillStyle='#193a38';ctx.fillRect(0,0,960,540);
-  ctx.fillStyle='#fff';ctx.font='30px system-ui';ctx.fillText('行间  /  HTML5  ·  '+Math.floor(video.currentTime)+' s',55,72);
-  document.querySelector('#state').textContent='英文字幕轨道状态 '+track.mode;
-},200);
+  const video = document.querySelector('video'),
+    canvas = document.createElement('canvas');
+  canvas.width = 960;
+  canvas.height = 540;
+  const ctx = canvas.getContext('2d');
+  const track = video.addTextTrack('subtitles', 'English', 'en');
+  const lines = [
+    'The river bends around the old town.',
+    'We cross the bridge before sunrise.',
+    'The first train arrives at six.',
+  ];
+  let n = 0;
+  function next() {
+    if (track.cues?.length) track.removeCue(track.cues[0]);
+    track.addCue(new VTTCue(0, 3600, lines[n++ % 3]));
+  }
+  track.mode = 'hidden';
+  next();
+  document.querySelector('#next').onclick = next;
+  video.srcObject = canvas.captureStream(5);
+  setInterval(() => {
+    ctx.fillStyle = '#193a38';
+    ctx.fillRect(0, 0, 960, 540);
+    ctx.fillStyle = '#fff';
+    ctx.font = '30px system-ui';
+    ctx.fillText('行间  /  HTML5  ·  ' + Math.floor(video.currentTime) + ' s', 55, 72);
+    document.querySelector('#state').textContent = '英文字幕轨道状态 ' + track.mode;
+  }, 200);
 </script>

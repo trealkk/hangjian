@@ -1,0 +1,30 @@
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const name = 'Hangjian-Chrome-macOS.zip';
+const target = path.join('dist', name);
+const fresh = path.join('dist', process.pid + '-' + name);
+execFileSync('zip', [
+  '-qr',
+  fresh,
+  'extension',
+  'dist/extension',
+  'src',
+  'native',
+  'tests',
+  'artwork',
+  'scripts',
+  'install.cjs',
+  'README.md',
+  'package.json',
+  'package-lock.json',
+  '.prettierrc.json',
+  'eslint.config.js',
+  '.gitignore',
+  '-x',
+  '*.DS_Store',
+]);
+execFileSync('unzip', ['-tq', fresh]);
+fs.renameSync(fresh, target);
+fs.copyFileSync(target, name);
+console.log(name + ' verified');

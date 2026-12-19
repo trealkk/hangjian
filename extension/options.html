@@ -1,94 +1,274 @@
 <!doctype html>
 <html lang="zh-Hans">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>行间 · 翻译设置</title>
-<link rel="icon" href="icons/48.png">
-<link rel="stylesheet" href="options.css">
-</head>
-<body>
-<header><div><img src="icons/48.png" width="34" height="34" alt=""><b>行间</b><span class="divider"></span>翻译设置
-<span id="saved" role="status">自动保存到本机</span></div></header>
-<main>
-<nav aria-label="设置分组">
-  <a href="#video" aria-current="location"><svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="M6 12h4m3 0h5M6 15h7m3 0h2"/></svg>视频字幕</a>
-  <a href="#reading"><svg viewBox="0 0 24 24"><path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14"/></svg>网页阅读</a>
-  <a href="#models"><svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4"/></svg>本机模型</a>
-  <footer>行间 <span id="version"></span><br>英、日文 → 简体中文</footer>
-</nav>
-<div class="content">
-<section id="video">
- <h1>视频字幕</h1>
- <p class="lead">在 YouTube 播放器点「译」，或从行间弹窗开启。只翻译已有字幕，原声保持不变。</p>
- <div class="card">
-   <label class="row"><span>启用字幕翻译<small>适用于 YouTube 网页版和提供可读字幕轨道的 HTML5 视频。</small></span><input role="switch" type="checkbox" id="videoEnabled"></label>
-   <label class="row"><span>在 YouTube 播放栏常驻「译」<small>需要 www.youtube.com 访问权限。不会开启网页正文翻译。</small></span><input role="switch" type="checkbox" id="ytPin"></label>
-   <label class="row"><span>播放时自动翻译<small id="autoNote">先开启常驻按钮。自动播放只使用本机翻译。</small></span><input role="switch" type="checkbox" id="videoAuto"></label>
-   <label class="row"><span>手动开启时使用<small id="videoNote"></small></span><select id="videoEngine">
-    <option value="hybrid">Chrome 先译 + Codex 精译</option><option value="follow">跟随网页本机引擎</option>
-    <option value="chrome">仅 Chrome 本地</option><option value="ollama">Chrome 先译 + Ollama</option>
-   </select></label>
-   <label class="row"><span>字幕显示方式<small>也可以在弹窗临时切换，仅对当前播放生效。</small></span><select id="videoMode">
-    <option value="follow">跟随网页显示方式</option><option value="dual">双语</option><option value="zh">仅中文</option>
-   </select></label>
- </div>
- <div class="bar"><h2>字幕样式</h2><button id="reset" class="link">恢复默认样式</button></div>
- <div class="studio">
-   <div class="preview">
-    <div id="screen" role="img" aria-label="双语字幕预览">
-      <svg class="scene" viewBox="0 0 720 405" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#45677c"/><stop offset=".51" stop-color="#f2d2ad"/><stop offset="1" stop-color="#739391"/></linearGradient>
-          <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#daad83"/><stop offset="1" stop-color="#254851"/></linearGradient>
-        </defs>
-        <path fill="url(#sky)" d="M0 0h720v405H0z"/>
-        <circle cx="478" cy="132" r="42" fill="#fff4d6"/>
-        <path fill="#ac9f94" d="M0 180l95-60 58 14 46-19 93 51 30 2 76-21 34 3 44 15 91-58 43 2 66-32 60 32v160H0z"/>
-        <path fill="#6d8084" d="M0 114l51-13 60 26 45 2 142 63 92 17 78-13 88-34 32-12 67-11 75-33v156H0z"/>
-        <path fill="#3e6068" d="M0 134q80 44 127 40t130 36l113 20h140l90-59 120-28v119H0z"/>
-        <path fill="url(#lake)" d="M0 230h720v175H0z"/>
-        <path fill="none" stroke="#f4d5a1" stroke-width="2" opacity=".75" d="M441 235h65m-81 8h45m13 3h25m-39 2h26m-49 4h40m-29 7h29m5 1h24m-92 6h53m-18 5h41"/>
-        <path fill="#233f46" d="M0 176l161 44 78 16L0 261zm720-15-77 22-50 32-90 16 217 14z"/>
-        <path fill="#112e37" d="M0 240q85 8 174 58t221 75q210 4 325-96v128H0z"/>
-        <path fill="none" stroke="#344e53" stroke-width="2" stroke-linecap="round" d="M258 87q8-1 12 5 4-6 12-6m-44 18q6-1 9 3 3-4 9-5"/>
-      </svg>
-      <div id="stage"></div>
-      <div class="playline"></div>
-    </div>
-    <p>实时预览 · 字号随画面宽度缩放。调整样式时，正在播放的字幕也会同步更新。</p>
-   </div>
-   <div class="card controls">
-    <div class="control"><div><input id="zhColor" value="#ffffff" type="color" aria-label="中文颜色"><label for="zhSize">中文字号</label><output for="zhSize"></output></div><input id="zhSize" value="22" type="range" min="14" max="42"></div>
-    <div class="control" id="srcPanel"><div><input id="srcColor" value="#e0e5e4" type="color" aria-label="原文颜色"><label for="srcSize">原文字号</label><output for="srcSize"></output></div><input id="srcSize" value="16" type="range" min="11" max="32"></div>
-    <div class="control"><div><input id="background" value="#080e13" type="color" aria-label="背景颜色"><label for="opacity">背景不透明度</label><output for="opacity"></output></div><input id="opacity" value="78" type="range" min="0" max="100"></div>
-    <div class="control"><div><label for="offset">距画面底部</label><output for="offset"></output></div><input id="offset" value="11" type="range" min="4" max="38"></div>
-    <label class="row">原文在上<input role="switch" type="checkbox" id="sourceFirst"></label>
-   </div>
- </div>
-</section>
-<section id="reading">
- <h1>网页阅读</h1><p class="lead">通过行间弹窗或快捷键 <kbd id="key">⌥ ⇧ Y</kbd> 切换。可在弹窗为单个网站开启自动翻译。</p>
- <div class="card">
-  <label class="row"><span>网页本机引擎<small>自动翻译沿用这里的选择。需要精译正文时，在弹窗手动点 Codex。</small></span><select id="localEngine"><option value="chrome">Chrome 本地翻译</option><option value="ollama">Ollama 本机模型</option></select></label>
-  <label class="row"><span>网页显示方式<small>仅中文适用于纯文本标题与段落。含链接和按钮的内容保留原文。</small></span><select id="display"><option value="dual">双语</option><option value="zh">仅中文</option></select></label>
-  <label class="row"><span>译文排版</span><select id="readingStyle"><option value="native">原样</option><option value="soft">柔和</option><option value="compact">紧凑</option></select></label>
- </div>
-</section>
-<section id="models">
- <h1>本机模型</h1><p class="lead">默认使用 Chrome 语言包，无需安装大模型。选择 Ollama 后仍可随时切回。</p>
- <div class="card">
-   <div class="row"><span>Chrome 语言包<small>首次下载需要联网，下载后由浏览器在本机翻译。</small></span><div class="buttons"><button id="en">检查英文…</button><button id="ja">检查日文…</button></div></div>
-   <div class="row"><span>Ollama<small>打开 Ollama 应用后，连接本机的 127.0.0.1 端口 11434。只列出本地已安装的模型。</small></span><button id="detect">检测模型</button></div>
-   <div class="row" id="modelRow" hidden><label for="model">使用模型</label><div class="buttons"><select id="model"></select><button id="test">试译一句</button></div></div>
-   <p id="modelStatus" role="status" hidden></p>
- </div>
- <details><summary>如何使用千问、Gemini 或 Codex？</summary>
- <p>千问可在 Ollama 中安装 Qwen3，例如 qwen3:4b。点「检测模型」选中后试译，再到视频或网页设置中选择 Ollama。行间不会自动下载模型。</p>
- <p>Gemini 应用的登录状态无法在行间直接使用。本版未接入 Gemini API 或浏览器内的 Gemini Nano。</p>
- <p>Codex 通过本机连接程序沿用 Codex 登录。精译时将所选网页正文或当前视频的字幕发给 OpenAI，使用账号额度。敏感内容请选择仅本机翻译。</p></details>
-</section>
-</div>
-</main>
-<script src="config.js"></script><script src="options.js"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>行间 · 翻译设置</title>
+    <link rel="icon" href="icons/48.png" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <header>
+      <div class="shell mast">
+        <div class="brand">
+          <img src="icons/48.png" alt="" width="34" height="34" /><b>行间</b><span>偏好设置</span>
+        </div>
+        <nav aria-label="翻译设置">
+          <a href="#video" aria-current="page"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3ZM6 12h4m4 0h4M6 16h12" /></svg
+            >视频字幕</a
+          >
+          <a href="#reading"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14" /></svg
+            >网页阅读</a
+          >
+          <a href="#models"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4" /></svg
+            >本机模型</a
+          >
+        </nav>
+        <div class="save" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg
+          ><span id="saved">自动保存到本机</span>
+        </div>
+      </div>
+    </header>
+    <main class="shell">
+      <section id="video" aria-labelledby="videoTitle">
+        <div class="heading">
+          <div>
+            <h1 id="videoTitle">视频字幕</h1>
+            <p>在 YouTube 播放栏点「译」，或从行间弹窗翻译已有的英文、日文字幕。</p>
+          </div>
+          <label class="switch"
+            ><span>启用字幕翻译</span><input type="checkbox" role="switch" id="videoEnabled"
+          /></label>
+        </div>
+        <div class="workbench">
+          <div class="viewer">
+            <div id="frame">
+              <div id="screen" role="group" aria-label="字幕效果预览">
+                <img src="coast.svg" alt="落日下，帆船驶过海角灯塔。" draggable="false" />
+                <span class="live">实时预览</span>
+                <button class="expand" id="expand" title="放大预览" aria-label="放大预览">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" />
+                  </svg>
+                </button>
+                <div id="stage"></div>
+              </div>
+            </div>
+            <dialog id="enlarged" aria-label="放大的字幕预览"></dialog>
+            <div class="subhead">
+              <h2>风格预设</h2>
+              <button class="text" id="undo" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 5l-5 5 5 5m-5-5h11q7 0 7 5t-7 5h-3" /></svg
+                >撤销
+              </button>
+            </div>
+            <div class="looks" role="group" aria-label="选择字幕风格">
+              <button data-look="standard">
+                <span aria-hidden="true">文<em>A</em></span
+                >清晰
+              </button>
+              <button data-look="light">
+                <span aria-hidden="true">文<em>A</em></span
+                >轻盈
+              </button>
+              <button data-look="warm">
+                <span aria-hidden="true">文<em>A</em></span
+                >暖调
+              </button>
+            </div>
+          </div>
+          <div class="panel editor subtitles">
+            <div class="subhead">
+              <h2>字幕样式</h2>
+              <button id="reset" class="text">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></svg
+                >恢复默认
+              </button>
+            </div>
+            <fieldset class="segment" id="videoMode">
+              <legend class="sr-only">字幕显示方式</legend>
+              <label><input type="radio" name="videoMode" value="follow" /><span>跟随网页</span></label
+              ><label><input type="radio" name="videoMode" value="dual" /><span>双语</span></label
+              ><label><input type="radio" name="videoMode" value="zh" /><span>仅中文</span></label>
+            </fieldset>
+            <div class="range">
+              <div>
+                <input type="color" id="zhColor" aria-label="中文颜色" title="中文颜色" /><label
+                  for="zhSize"
+                  >中文字号</label
+                ><output for="zhSize"></output>
+              </div>
+              <input type="range" id="zhSize" min="14" max="42" />
+            </div>
+            <div class="range" id="srcPanel">
+              <div>
+                <input type="color" id="srcColor" aria-label="原文颜色" title="原文颜色" /><label
+                  for="srcSize"
+                  >原文字号</label
+                ><output for="srcSize"></output>
+              </div>
+              <input type="range" id="srcSize" min="11" max="32" />
+            </div>
+            <div class="range">
+              <div>
+                <input type="color" id="background" aria-label="背景颜色" title="背景颜色" /><label
+                  for="opacity"
+                  >背景不透明度</label
+                ><output for="opacity"></output>
+              </div>
+              <input type="range" id="opacity" min="0" max="100" />
+            </div>
+            <div class="range">
+              <div>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14M12 3v12M7 8l5-5 5 5" /></svg
+                ><label for="offset">距画面底部</label><output for="offset"></output>
+              </div>
+              <input type="range" id="offset" min="4" max="38" />
+            </div>
+            <label class="switch"
+              ><span>原文在上</span><input type="checkbox" role="switch" id="sourceFirst"
+            /></label>
+            <p id="zhHint" hidden>仅显示中文时，原文样式会保留。</p>
+          </div>
+        </div>
+        <div class="playback">
+          <div>
+            <h2><label for="videoEngine">手动翻译引擎</label></h2>
+            <select id="videoEngine">
+              <option value="hybrid">Chrome 先译 + Codex 精译</option>
+              <option value="follow">跟随网页本机引擎</option>
+              <option value="chrome">仅 Chrome 本地</option>
+              <option value="ollama">Chrome 先译 + Ollama</option>
+            </select>
+            <p id="videoNote"></p>
+          </div>
+          <div>
+            <h2>YouTube 播放偏好</h2>
+            <label class="switch"
+              ><span>播放栏常驻「译」按钮<small>只请求 www.youtube.com 访问权限。</small></span
+              ><input type="checkbox" role="switch" id="ytPin"
+            /></label>
+            <label class="switch"
+              ><span>播放时自动翻译<small id="autoNote"></small></span
+              ><input type="checkbox" role="switch" id="videoAuto"
+            /></label>
+          </div>
+        </div>
+      </section>
+
+      <section id="reading" hidden aria-labelledby="readTitle">
+        <div class="heading">
+          <div>
+            <h1 id="readTitle">网页阅读</h1>
+            <p>
+              从行间弹窗开启双语阅读<span id="keyHint">，或按 <kbd id="key">⌥ ⇧ Y</kbd> 切换原文</span>。
+            </p>
+          </div>
+        </div>
+        <div class="workbench">
+          <article class="panel sample" id="sample" aria-label="网页译文预览">
+            <div class="print"></div>
+            <div class="page">
+              <h2 lang="en">A light on the shore</h2>
+              <h2 lang="zh-Hans">岸边的灯塔</h2>
+              <p lang="en">As we reached the headland, the last boat was heading home.</p>
+              <p lang="zh-Hans">当我们抵达海角时，最后一艘船已踏上归途。</p>
+              <p lang="en">Across the water, the lighthouse turned on its light.</p>
+              <p lang="zh-Hans">海的那一边，灯塔亮了。</p>
+            </div>
+          </article>
+          <div class="panel editor reading">
+            <h2>阅读方式</h2>
+            <h3>网页显示</h3>
+            <fieldset class="segment" id="display">
+              <legend class="sr-only">网页显示方式</legend>
+              <label><input type="radio" name="display" value="dual" /><span>双语</span></label
+              ><label><input type="radio" name="display" value="zh" /><span>仅中文</span></label>
+            </fieldset>
+            <p>仅中文适用于纯文本段落和标题，含链接或按钮的内容会保留原文。</p>
+            <h3>译文排版</h3>
+            <fieldset class="segment" id="readingStyle">
+              <legend class="sr-only">译文排版</legend>
+              <label><input type="radio" name="readingStyle" value="native" /><span>原样</span></label
+              ><label><input type="radio" name="readingStyle" value="soft" /><span>柔和</span></label
+              ><label><input type="radio" name="readingStyle" value="compact" /><span>紧凑</span></label>
+            </fieldset>
+            <h3><label for="localEngine">网页本机引擎</label></h3>
+            <select id="localEngine">
+              <option value="chrome">Chrome 本地翻译</option>
+              <option value="ollama">Ollama 本机模型</option>
+            </select>
+            <p>自动翻译沿用这里的选择。需要 Codex 精译正文时，在弹窗手动开启。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="models" hidden aria-labelledby="modelsTitle">
+        <div class="heading">
+          <div>
+            <h1 id="modelsTitle">本机模型</h1>
+            <p>默认使用 Chrome 语言包。想用千问等模型，可以连接本机的 Ollama。</p>
+          </div>
+        </div>
+        <div class="sources">
+          <div class="panel source">
+            <h2>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8m-4-4v4" /></svg
+              >Chrome 语言包
+            </h2>
+            <p>首次下载需要联网，之后直接在浏览器里翻译。</p>
+            <div class="language">英语 → 简体中文<button id="en">检查英文…</button></div>
+            <div class="language">日语 → 简体中文<button id="ja">检查日文…</button></div>
+          </div>
+          <div class="panel source">
+            <h2>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4" /></svg
+              >Ollama
+            </h2>
+            <p>先打开 Ollama。行间只从 127.0.0.1:11434 读取本机已安装的模型列表。</p>
+            <button id="detect" class="solid">检测模型</button>
+            <div id="modelRow" hidden>
+              <label for="model" class="sr-only">选择本机模型</label
+              ><select id="model"></select
+              ><button id="test">试译一句</button>
+            </div>
+            <p id="modelStatus" role="status" hidden></p>
+          </div>
+        </div>
+        <div class="help">
+          <h2>模型与数据</h2>
+          <details>
+            <summary>如何使用千问？</summary>
+            <p>
+              在 Ollama 中安装本地版 Qwen3，例如
+              qwen3:4b。点「检测模型」并选中模型，试译成功后到视频或网页设置中选择
+              Ollama。行间不会自动下载模型。
+            </p>
+          </details>
+          <details>
+            <summary>能直接使用 Gemini 吗？</summary>
+            <p>当前版本没有接入 Gemini API 或浏览器内的 Gemini Nano，也不会读取 Gemini 应用的登录状态。</p>
+          </details>
+          <details>
+            <summary>什么时候会使用 Codex 额度？</summary>
+            <p>
+              手动开启 Codex 精译时，行间通过本机连接程序使用已有的 Codex
+              登录，将所选网页正文或当前视频的字幕发给 OpenAI。敏感内容建议选择仅本机翻译。
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="shell">行间 <span id="version"></span></footer>
+    <script src="options.js"></script>
+  </body>
+</html>

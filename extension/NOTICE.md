@@ -1,4 +1,4 @@
-# 行间 · 双语阅读 1.3.1 的第三方说明
+# 行间 · 双语阅读 1.3.2 的第三方说明
 
 行间是独立开发的 Chrome 扩展。下列名称仅用于说明参考来源、兼容性和运行环境，不表示相关厂商或项目参与开发或认可本产品。
 
@@ -14,9 +14,14 @@
 
 本版本的分发包未包含上述翻译产品的软件包。根据本项目开发记录和对公开文件的比对，未发现移植其翻译实现的证据。
 
+## 设置界面
+
+1.3.2 的设置界面采用行间自己的三页导航、海岸灯塔插画、阅读示例和可撤销的字幕风格预设。海岸插画以 SVG 编写，原稿见本目录的 coast.svg。未将参考截图、第三方界面代码、产品图标或其样式表放入设置页。早期功能参考及兼容性说明仍保留在上文。
+
 ## 运行环境与开发工具
 
 - 本地翻译使用 Chrome 内置的 Translator 接口。手动精译通过本机连接程序调用用户已安装的 Codex CLI。安装及连接程序使用 Node.js 内置模块。可选的本机模型通过 [Ollama 本地接口](https://docs.ollama.com/api/chat) 连接。分发包不含 Chrome、语言包、Node.js、Codex CLI、Ollama 或任何模型权重。
 - 网页测试使用 [linkedom](https://github.com/WebReflection/linkedom) 0.18.12（ISC）。扩展图标由项目自绘的 SVG 通过 [sharp](https://github.com/lovell/sharp)（Apache-2.0）生成。两项工具均未打包进扩展或源码压缩包。
+- 构建和检查使用 esbuild、ESLint、globals、Prettier。浏览器测试使用 playwright-core 和本机 Chrome。开发工具的版本由 package-lock.json 锁定，安装包不含 node_modules。
 
 本说明用于记录来源和使用方式，不授予行间或第三方代码的再分发许可。

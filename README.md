@@ -1,6 +1,14 @@
-# 行间 · 双语阅读 1.3.1
+# 行间 · 双语阅读 1.3.2
 
 在 Chrome 里打开英文或日文网页，点工具栏绿色的「行间」图标，点「开启网页双语」。在同一位置点「还原网页原文」即可移除译文。快捷键 **⌥ ⇧ Y** 可直接切换。扩展更新前已打开的网页如仍保留旧的译文，请在方便时刷新一次。
+
+## 偏好设置
+
+从弹窗打开设置，顶部可在「视频字幕」「网页阅读」「本机模型」之间切换。修改会自动保存到这台设备。
+
+- 视频页提供清晰、轻盈、暖调三种预设。点预览右上角放大，按 Esc 退出。点击色块可改颜色，拖动滑块调整字号、背景和位置。套用预设或恢复默认样式后可撤销上一次操作。样式不会改变翻译引擎。
+- 网页阅读页可用同一篇短文对比双语、仅中文和不同译文排版。字幕选择「跟随网页」时会沿用这里的显示方式。
+- 本机模型页可检查语言包，检测 Ollama 已安装的模型并试译。选好模型后，回到网页或视频页单独指定引擎。
 
 ## 视频怎么用
 
@@ -56,25 +64,40 @@
 
 ## 源码与维护
 
-- [第三方说明与致谢](extension/NOTICE.md)记录排版参考、兼容标记和开发依赖。扩展安装目录内也保留了这份说明。
-- `artwork/hangjian.svg` 是生成四种尺寸扩展图标的矢量原稿。
-- `extension/config.js` 管理配置校验、权限注册、字幕渲染和可取消的模型连接。网页处理在 `reader.js`。播放器会话和 HTML5 轨道在 `video.js`。YouTube 适配在 `youtube.js`，翻译排队、缓存、预取与回退在 `subtitles.js`。
-- `popup.*` 负责当前标签页操作，`options.*` 负责长期设置，`worker.js` 负责检查消息来源并转交本机连接程序。
-- `native/` 包含只通过标准输入输出收发消息的本机连接程序和结构化输出约束。Codex 以临时会话、只读沙箱运行，关闭 shell、浏览器、应用、插件和网页搜索等工具。
-- 当前安装副本位于 `~/Library/Application Support/HangjianReader/extension`。只移动本项目源码不会影响安装副本。
-- 这台 Mac 的本机程序使用 `/usr/local/bin/node` 及 ChatGPT.app 附带的 Codex CLI。客户端更改安装路径或参数时，可能需要更新 `native/host.cjs`。连接失败时仍能使用本地翻译。
+| 位置 | 职责 |
+| --- | --- |
+| `src/reader/` | 网页会话、正文扫描、控件识别、本地队列、精译分批、排版和卡片对齐 |
+| `src/video/` | 播放器会话、YouTube 适配、字幕分批、预取、精译、叠层和播放器按钮 |
+| `src/shared/` | 偏好校验、站点授权与注册、字幕渲染、翻译请求和取消 |
+| `src/popup.js`、`src/options.js`、`src/options/` | 弹窗、设置保存、预览和模型管理 |
+| `src/worker.js` | 扩展启动、快捷键、消息来源检查和本机程序转发 |
+| `native/` | Chrome 本机消息、Codex 和 Ollama 适配。Codex 在临时会话与只读沙箱内运行，关闭 shell、浏览器、应用、插件和网页搜索等工具 |
+| `extension/` | 清单、网页模板、CSS、自动启动脚本、图标、原创海岸插图和[第三方说明](extension/NOTICE.md) |
+| `dist/extension/` | 构建后可安装的完整扩展。请勿在此修改源码 |
+
+### 从源码构建
+
+建议使用 Node.js 24。工程依赖只在开发、测试和打包时使用。原生连接程序仍使用本机的 `/usr/local/bin/node`，Codex CLI 的路径配置在 `native/codex.cjs` 中。
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run test:browser
+npm run package
+```
+
+- `npm test` 会构建、检查静态错误，再运行 tests 目录下全部离线测试，覆盖网页与导航、图片对齐、滚动性能、字幕防闪、迟到响应、权限迁移和消息校验。
+- `npm run test:browser` 需要已安装 Chrome。它在独立无头实例里使用本地测试页面和模拟的扩展及模型接口，检查真实布局、深浅色、设置保存、网页还原以及 HTML5 字幕切换。不会打开个人浏览器配置。
+- `npm run package` 再次运行离线测试并验证压缩包。包内有完整源码和构建结果，无需 npm 依赖即可安装。Git 忽略构建目录和压缩包。
+- 可选的 `node tests/native.cjs --live` 会发送两句自拟例句并使用 Codex 额度。`node tests/ollama.cjs --live` 用本机 deepseek-r1:8b 测试。常规测试不会执行这些调用。
+- `node scripts/serve-player.cjs` 会在回环地址的随机端口提供一个静音测试页，含三句自拟英文和 HTML5 字幕轨道。服务十分钟后停止。手动开启混合翻译会使用 Codex 额度。
 
 ### 更新和卸载
 
-修改项目后，在项目目录运行 `node install.cjs`，再在 Chrome 的扩展程序页重新加载「行间」，刷新已打开的网页。若是首次安装，在 Chrome 开发者模式下加载上面的安装副本文件夹。
+在项目目录或解压后的完整安装包目录运行 `node install.cjs`。在 Chrome 的扩展程序页重新加载「行间」，再刷新希望使用新版的网页。首次安装时，在开发者模式下加载下列目录。
 
-卸载时先从 Chrome 扩展程序列表移除「行间」，再在此项目目录运行 `node install.cjs --uninstall`，删除行间专用安装目录和本机连接程序注册文件。这不会移除 ChatGPT、Codex 或 Chrome 本身。
+    ~/Library/Application Support/HangjianReader/extension
 
-### 测试
-
-`node tests/native.cjs` 检查本机消息格式和响应校验。可选的 `--live` 会将两段自拟的英文样例发给 Codex 实测，使用账号额度。网页单元测试需要 linkedom 0.18.12，安装测试依赖后运行 `node tests/reader.cjs`、`node tests/scroll.cjs`、`node tests/controls.cjs` 和 `node tests/cards.cjs`。组件测试覆盖动态菜单、遮罩导航、图标提示、狭窄工具栏、图文卡片对齐、窗口宽度变化、引擎切换和原文恢复。同样环境中运行 `node tests/video.cjs` 测试字幕并行翻译、切换、权限边界和原文恢复。运行 `node tests/ollama.cjs` 检查本机模型列表和输出过滤，可选 `--live` 使用本机的 deepseek-r1:8b 测试两句自拟字幕。扩展运行时无需安装测试依赖。
+卸载时先从 Chrome 扩展程序列表移除「行间」，再运行 `node install.cjs --uninstall` 删除行间专用目录和本机连接程序注册文件。这不会移除 ChatGPT、Codex 或 Chrome。
 
 [Chrome 本地翻译接口](https://developer.chrome.com/docs/ai/translator-api) · [Chrome 本机消息](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) · [Codex 非交互式调用](https://developers.openai.com/codex/noninteractive/) · [Codex 登录](https://developers.openai.com/codex/auth/)
-
-运行 `node tests/flicker.cjs` 检查逐词滚动、短空档、延迟翻译及只用 Chrome 的字幕启动方式。运行 `node tests/config.cjs` 检查单站授权和重复注册。运行 `node tests/serve-player.js` 会在本机随机端口提供一个静音 HTML5 测试页，只包含三句自拟英文。打开终端给出的地址即可试用，服务在十分钟后停止，也可按 Control+C 停止。按当前引擎设置，手动开启混合翻译会调用 Codex。
-

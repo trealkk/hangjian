@@ -1,7 +1,16 @@
 {
-  "type":"object","additionalProperties":false,"required":["items"],
-  "properties":{"items":{"type":"array","items":{
-    "type":"object","additionalProperties":false,"required":["id","text"],
-    "properties":{"id":{"type":"integer"},"text":{"type":"string"}}
-  }}}
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": { "id": { "type": "integer" }, "text": { "type": "string" } }
+      }
+    }
+  }
 }
