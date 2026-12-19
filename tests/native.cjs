@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const {valid,unpack}=require('../native/host.cjs');
+assert(!valid(['a'.repeat(5401)]));assert(!valid([]));assert(!valid([null]));
+assert.throws(()=>unpack('{"items":[{"id":0,"text":"x"},{"id":0,"text":"y"}]}',2));
+assert.deepEqual(unpack('{"items":[{"id":1,"text":"乙"},{"id":0,"text":"甲"}]}',2),['甲','乙']);
+const cloud=process.argv.includes('--live');
+const p=spawn('./native/host.cjs',['chrome-extension://gaaobopmpomnhopgbklapmfoamfobjac/']);
+const req=cloud?{op:'translate',texts:['The hillside library has a reading room above the trees.','Browse the shelves']}:{op:'ping'};
+let b=Buffer.from(JSON.stringify(req)),h=Buffer.alloc(4);h.writeUInt32LE(b.length);
+p.stdin.write(Buffer.concat([h,b]));
+let res=Buffer.alloc(0);
+p.stdout.on('data',chunk=>res=Buffer.concat([res,chunk]));
+p.stderr.pipe(process.stderr);
+p.on('close',code=>{
+  assert.equal(code,0);
+  const reply=JSON.parse(res.subarray(4).toString());
+  assert.equal(res.length-4,res.readUInt32LE());
+  console.log(reply);assert(!reply.error);
+  if(cloud)assert(reply.translations.length===2&&reply.translations.every(x=>/\p{Script=Han}/u.test(x)));else assert(reply.ok);
+});
