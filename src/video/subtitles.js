@@ -43,7 +43,7 @@ export function createScheduler(live) {
     } catch (e) {
       if (!live(s)) return;
       if (!s.models.has(lang)) s.disabled.add(lang);
-      warn(s, needsGesture(e) ? '请在行间设置里下载语言包' : 'Chrome 本地翻译暂不可用，等待时保留原字幕');
+      warn(s, needsGesture(e) ? '请在 Hangjian 设置里下载语言包' : 'Chrome 本地翻译暂不可用，等待时保留原字幕');
     } finally {
       s.busy = false;
       if (live(s) && s.next) {

@@ -1,6 +1,6 @@
 import { youTube, registerVideo, registerReader, ensureContent, siteId } from './shared/sites.js';
 const nativeName = 'cn.hangjian.reader';
-function badge(tabId, text = '', title = '行间 · 双语阅读') {
+function badge(tabId, text = '', title = 'Hangjian · 双语阅读') {
   Promise.all([
     chrome.action.setBadgeBackgroundColor({ tabId, color: text === '!' ? '#A44222' : '#176453' }),
     chrome.action.setBadgeText({ tabId, text }),
@@ -13,7 +13,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
     badge(
       sender.tab.id,
       String(msg.text || '').slice(0, 4),
-      String(msg.title || '行间 · 双语阅读').slice(0, 120),
+      String(msg.title || 'Hangjian · 双语阅读').slice(0, 120),
     );
   }
 });
@@ -55,7 +55,7 @@ chrome.runtime.onConnect.addListener((port) => {
       bridge.onMessage.addListener(send);
       bridge.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
-        send({ error: '本机连接程序不可用，请检查行间安装目录。' });
+        send({ error: '本机连接程序不可用，请检查 Hangjian 安装目录。' });
       });
       bridge.postMessage(
         local

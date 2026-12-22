@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8" />
-<title>行间 · HTML5 字幕测试</title>
+<title>Hangjian · HTML5 字幕测试</title>
 <style>
   body {
     margin: 5vh auto;
@@ -17,7 +17,7 @@
     padding: 12px;
   }
 </style>
-<h2>行间 · HTML5 字幕测试</h2>
+<h2>Hangjian · HTML5 字幕测试</h2>
 <video muted autoplay playsinline></video>
 <p id="state"></p>
 <button id="next">下一句</button>
@@ -47,7 +47,7 @@
     ctx.fillRect(0, 0, 960, 540);
     ctx.fillStyle = '#fff';
     ctx.font = '30px system-ui';
-    ctx.fillText('行间  /  HTML5  ·  ' + Math.floor(video.currentTime) + ' s', 55, 72);
+    ctx.fillText('Hangjian  /  HTML5  ·  ' + Math.floor(video.currentTime) + ' s', 55, 72);
     document.querySelector('#state').textContent = '英文字幕轨道状态 ' + track.mode;
   }, 200);
 </script>

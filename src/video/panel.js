@@ -30,7 +30,7 @@ export async function startVideo(tabId, url) {
         pinError = '';
       } else pinError = '未授权常驻，仍可手动翻译';
     } catch {
-      pinError = '请在行间设置中开启常驻按钮';
+      pinError = '请在 Hangjian 设置中开启常驻按钮';
     } finally {
       pin.disabled = false;
     }
@@ -89,7 +89,7 @@ export async function startVideo(tabId, url) {
       clearInterval(timer);
       btn.disabled = true;
       mode.hidden = fine.hidden = true;
-      el('videoDetail').textContent = '网页已切换，请重新打开行间';
+      el('videoDetail').textContent = '网页已切换，请重新打开 Hangjian';
     } finally {
       if (waiting === token) waiting = false;
     }

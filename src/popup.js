@@ -73,7 +73,7 @@ async function act(action) {
   try {
     display(await message(action));
   } catch {
-    warn('网页已切换，请重新打开行间');
+    warn('网页已切换，请重新打开 Hangjian');
   } finally {
     busy = false;
   }
@@ -107,7 +107,7 @@ async function openPopup() {
       void chrome.runtime.lastError;
       ready = false;
       primary.disabled = codex.disabled = true;
-      warn('网页已切换，请重新打开行间');
+      warn('网页已切换，请重新打开 Hangjian');
     });
     await site(url);
   } catch {
@@ -146,6 +146,6 @@ chrome.commands.getAll().then((cmds) => {
   el('key').textContent = key?.replace(/Alt\+Shift\+/i, '⌥ ⇧ ') || '';
 });
 chrome.storage.local.get(['readingStyle', 'quiet']).then((p) => styleButtons(readingStyle(p)));
-openPopup().catch(() => warn('请重新打开行间'));
+openPopup().catch(() => warn('请重新打开 Hangjian'));
 
 el('settings').onclick = () => chrome.runtime.openOptionsPage();

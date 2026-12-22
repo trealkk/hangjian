@@ -32,7 +32,7 @@ if (
 if (process.argv.includes('--uninstall')) {
   if (fs.existsSync(config)) fs.unlinkSync(config);
   if (fs.existsSync(check)) fs.rmSync(target, { recursive: true });
-  console.log('已移除行间本机文件。请同时在 Chrome 中移除扩展。');
+  console.log('已移除 Hangjian 本机文件。请同时在 Chrome 中移除扩展。');
   process.exit();
 }
 // A source checkout builds locally. The release archive ships the same bundles.
@@ -57,6 +57,10 @@ const assets = [
 if (assets.some((file) => !fs.existsSync(path.join(bundle, file))))
   throw Error('缺少构建文件，请先运行 npm ci 和 npm run build，或使用完整安装包。');
 const built = JSON.parse(fs.readFileSync(path.join(bundle, 'manifest.json'), 'utf8'));
+const hostSource = fs.readFileSync(path.join(__dirname, 'native/host.cjs'), 'utf8');
+// Chrome starts native hosts without inheriting the terminal's PATH.
+const nodePath = process.execPath;
+if (/\s/.test(nodePath)) throw Error('请从路径不含空格或换行的 Node.js 安装运行此程序。');
 if (built.key !== manifest.key || built.version !== manifest.version)
   throw Error('扩展构建版本不一致，请重新构建。');
 for (const name of ['extension', 'native', 'legacy-scripts']) {
@@ -73,6 +77,10 @@ for (const dir of ['extension', 'native']) {
     force: true,
   });
 }
+fs.writeFileSync(
+  native,
+  hostSource.replace(/^#![^\n]+/, () => '#!' + nodePath),
+);
 fs.chmodSync(native, 0o700);
 // Keep the old standalone scripts for rollback, outside Chrome's load directory.
 for (const name of ['config.js', 'subtitles.js', 'youtube.js']) {
@@ -87,7 +95,7 @@ fs.writeFileSync(
   JSON.stringify(
     {
       name,
-      description: '行间 · Codex 翻译连接',
+      description: 'Hangjian · Codex 翻译连接',
       path: native,
       type: 'stdio',
       allowed_origins: ['chrome-extension://' + id + '/'],

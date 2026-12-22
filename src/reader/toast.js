@@ -26,7 +26,7 @@ export function createToast(stop) {
     const box = document.createElement('div');
     box.style.cssText =
       'display:flex;align-items:center;gap:14px;background:#133d36;color:white;box-shadow:0 4px 28px #0002;border-radius:14px;padding:14px 18px;font:14px/1.5 system-ui;max-width:340px';
-    box.textContent = '行间　' + text;
+    box.textContent = 'Hangjian　' + text;
     const button = (label, fn) => {
       const btn = document.createElement('button');
       btn.type = 'button';

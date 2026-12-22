@@ -9,12 +9,12 @@ export function createButton({ getSession, getConfig, toggle }) {
     button.disabled = !!ad;
     button.style.opacity = ad ? '.45' : '';
     const title = ad
-      ? '行间 · 广告结束后可翻译'
+      ? 'Hangjian · 广告结束后可翻译'
       : enabled
-        ? '行间 · 关闭字幕翻译'
+        ? 'Hangjian · 关闭字幕翻译'
         : engine(getConfig()) === 'hybrid'
-          ? '行间 · Chrome 先译，同时把本视频字幕分批发送给 OpenAI 精译，使用 Codex 额度'
-          : '行间 · 开启本地字幕翻译';
+          ? 'Hangjian · Chrome 先译，同时把本视频字幕分批发送给 OpenAI 精译，使用 Codex 额度'
+          : 'Hangjian · 开启本地字幕翻译';
     button.setAttribute('aria-pressed', String(enabled));
     button.title = title;
     button.setAttribute('aria-label', title);

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>行间 · 翻译设置</title>
+    <title>Hangjian · 翻译设置</title>
     <link rel="icon" href="icons/48.png" />
     <link rel="stylesheet" href="options.css" />
   </head>
@@ -11,7 +11,7 @@
     <header>
       <div class="shell mast">
         <div class="brand">
-          <img src="icons/48.png" alt="" width="34" height="34" /><b>行间</b><span>偏好设置</span>
+          <img src="icons/48.png" alt="" width="34" height="34" /><b>Hangjian</b><span>偏好设置</span>
         </div>
         <nav aria-label="翻译设置">
           <a href="#video" aria-current="page"
@@ -41,7 +41,7 @@
         <div class="heading">
           <div>
             <h1 id="videoTitle">视频字幕</h1>
-            <p>在 YouTube 播放栏点「译」，或从行间弹窗翻译已有的英文、日文字幕。</p>
+            <p>在 YouTube 播放栏点「译」，或从 Hangjian 弹窗翻译已有的英文、日文字幕。</p>
           </div>
           <label class="switch"
             ><span>启用字幕翻译</span><input type="checkbox" role="switch" id="videoEnabled"
@@ -169,7 +169,7 @@
           <div>
             <h1 id="readTitle">网页阅读</h1>
             <p>
-              从行间弹窗开启双语阅读<span id="keyHint">，或按 <kbd id="key">⌥ ⇧ Y</kbd> 切换原文</span>。
+              从 Hangjian 弹窗开启双语阅读<span id="keyHint">，或按 <kbd id="key">⌥ ⇧ Y</kbd> 切换原文</span>。
             </p>
           </div>
         </div>
@@ -234,7 +234,7 @@
                 <path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4" /></svg
               >Ollama
             </h2>
-            <p>先打开 Ollama。行间只从 127.0.0.1:11434 读取本机已安装的模型列表。</p>
+            <p>先打开 Ollama。Hangjian 只从 127.0.0.1:11434 读取本机已安装的模型列表。</p>
             <button id="detect" class="solid">检测模型</button>
             <div id="modelRow" hidden>
               <label for="model" class="sr-only">选择本机模型</label
@@ -251,7 +251,7 @@
             <p>
               在 Ollama 中安装本地版 Qwen3，例如
               qwen3:4b。点「检测模型」并选中模型，试译成功后到视频或网页设置中选择
-              Ollama。行间不会自动下载模型。
+              Ollama。Hangjian 不会自动下载模型。
             </p>
           </details>
           <details>
@@ -261,14 +261,14 @@
           <details>
             <summary>什么时候会使用 Codex 额度？</summary>
             <p>
-              手动开启 Codex 精译时，行间通过本机连接程序使用已有的 Codex
+              手动开启 Codex 精译时，Hangjian 通过本机连接程序使用已有的 Codex
               登录，将所选网页正文或当前视频的字幕发给 OpenAI。敏感内容建议选择仅本机翻译。
             </p>
           </details>
         </div>
       </section>
     </main>
-    <footer class="shell">行间 <span id="version"></span></footer>
+    <footer class="shell">Hangjian <span id="version"></span></footer>
     <script src="options.js"></script>
   </body>
 </html>

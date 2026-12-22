@@ -56,7 +56,7 @@ export async function ensureContent(tabId, kind) {
   if (status) return status;
   await chrome.scripting.executeScript({ target: { tabId }, files: reading ? readerFiles : videoFiles });
   const ready = await query();
-  if (!ready) throw Error('当前页面未能加载行间');
+  if (!ready) throw Error('当前页面未能加载 Hangjian');
   return ready;
 }
 export async function siteId(pattern) {

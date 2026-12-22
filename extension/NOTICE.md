@@ -1,22 +1,22 @@
-# 行间 · 双语阅读 1.3.2 的第三方说明
+# Hangjian · 双语阅读 1.3.3 的第三方说明
 
-行间是独立开发的 Chrome 扩展。下列名称仅用于说明参考来源、兼容性和运行环境，不表示相关厂商或项目参与开发或认可本产品。
+Hangjian 是独立开发的 Chrome 扩展。下列名称仅用于说明参考来源、兼容性和运行环境，不表示相关厂商或项目参与开发或认可本产品。
 
 ## 双语排版与兼容性
 
 开发时观察了页问（Tabbit）在 Anthropic 官网上呈现双语内容的方式，包括长段落另起一行、短标签行内显示、中文字体回退和换行处理。感谢页问及陪读蛙（Read Frog）项目。页问的[历史公开分支](https://github.com/Tabbit-Browser/read-frog)源自[陪读蛙](https://github.com/mengxi-ream/read-frog)。公开分支不能代表当前浏览器的全部实现。
 
-- 行间沿用了观察到的前四个中文候选字体的顺序，即苹方、微软雅黑、思源黑体和 Noto Sans SC，后接系统默认字体。仅使用已安装字体，未随包提供字体文件。可对照[历史分支的字体和换行样式](https://github.com/Tabbit-Browser/read-frog/blob/1a81dfec8a840eeb3c52a302b2c2b3dd6e6bac6b/src/entrypoints/host.content/style.css)。
-- 行间识别[页问的两个网页标记](https://github.com/Tabbit-Browser/read-frog/blob/1a81dfec8a840eeb3c52a302b2c2b3dd6e6bac6b/src/utils/constants/dom-labels.ts) `data-tab-translation-translation-mode` 和 `tab-translation-translated-content-wrapper`，以及[沉浸式翻译](https://github.com/immersive-translate/immersive-translate)的 `immersive-translate-target-wrapper`，用来跳过已有译文，避免重复翻译。
+- Hangjian 沿用了观察到的前四个中文候选字体的顺序，即苹方、微软雅黑、思源黑体和 Noto Sans SC，后接系统默认字体。仅使用已安装字体，未随包提供字体文件。可对照[历史分支的字体和换行样式](https://github.com/Tabbit-Browser/read-frog/blob/1a81dfec8a840eeb3c52a302b2c2b3dd6e6bac6b/src/entrypoints/host.content/style.css)。
+- Hangjian 识别[页问的两个网页标记](https://github.com/Tabbit-Browser/read-frog/blob/1a81dfec8a840eeb3c52a302b2c2b3dd6e6bac6b/src/utils/constants/dom-labels.ts) `data-tab-translation-translation-mode` 和 `tab-translation-translated-content-wrapper`，以及[沉浸式翻译](https://github.com/immersive-translate/immersive-translate)的 `immersive-translate-target-wrapper`，用来跳过已有译文，避免重复翻译。
 - Anthropic 官网用于兼容性测试。部分短标签、产品名和版本格式用于翻译及名称保留规则。产品名称和商标归各自权利人所有。
 
-视频功能参考了用户提供的页问设置截图、[沉浸式翻译使用说明](https://immersivetranslate.com/zh-Hans/docs/usage/)和 [Trancy 的产品介绍](https://www.trancy.org/)中有关视频双语字幕和回读的交互思路。字幕绘制、播放器适配、翻译调度与预览插图由行间独立实现。YouTube 播放器的元素名称只用于兼容，分发包不含视频、字幕或站点脚本。
+视频功能参考了用户提供的页问设置截图、[沉浸式翻译使用说明](https://immersivetranslate.com/zh-Hans/docs/usage/)和 [Trancy 的产品介绍](https://www.trancy.org/)中有关视频双语字幕和回读的交互思路。字幕绘制、播放器适配、翻译调度与预览插图由 Hangjian 独立实现。YouTube 播放器的元素名称只用于兼容，分发包不含视频、字幕或站点脚本。
 
 本版本的分发包未包含上述翻译产品的软件包。根据本项目开发记录和对公开文件的比对，未发现移植其翻译实现的证据。
 
 ## 设置界面
 
-1.3.2 的设置界面采用行间自己的三页导航、海岸灯塔插画、阅读示例和可撤销的字幕风格预设。海岸插画以 SVG 编写，原稿见本目录的 coast.svg。未将参考截图、第三方界面代码、产品图标或其样式表放入设置页。早期功能参考及兼容性说明仍保留在上文。
+1.3.3 的设置界面采用 Hangjian 自己的三页导航、海岸灯塔插画、阅读示例和可撤销的字幕风格预设。海岸插画以 SVG 编写，原稿见本目录的 coast.svg。未将参考截图、第三方界面代码、产品图标或其样式表放入设置页。早期功能参考及兼容性说明仍保留在上文。
 
 ## 运行环境与开发工具
 
@@ -24,4 +24,4 @@
 - 网页测试使用 [linkedom](https://github.com/WebReflection/linkedom) 0.18.12（ISC）。扩展图标由项目自绘的 SVG 通过 [sharp](https://github.com/lovell/sharp)（Apache-2.0）生成。两项工具均未打包进扩展或源码压缩包。
 - 构建和检查使用 esbuild、ESLint、globals、Prettier。浏览器测试使用 playwright-core 和本机 Chrome。开发工具的版本由 package-lock.json 锁定，安装包不含 node_modules。
 
-本说明用于记录来源和使用方式，不授予行间或第三方代码的再分发许可。
+Copyright © 2026 trealkk。Hangjian 的原创代码和随附原创素材以 GNU GPL 第 3 版发布（GPL-3.0-only），详见 [LICENSE](https://github.com/trealkk/hangjian/blob/main/LICENSE)。引用的第三方项目、服务、商标和工具各自适用其原有条款。

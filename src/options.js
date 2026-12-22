@@ -147,7 +147,7 @@ function showSection() {
     if (link === selected) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  document.title = '行间 · ' + selected.textContent.trim();
+  document.title = 'Hangjian · ' + selected.textContent.trim();
   window.scrollTo(0, 0);
 }
 

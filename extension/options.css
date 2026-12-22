@@ -84,7 +84,7 @@ button,
 }
 .brand b {
   font-size: 20px;
-  letter-spacing: 0.06em;
+  letter-spacing: -0.025em;
 }
 .brand span {
   margin-left: 5px;

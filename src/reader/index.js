@@ -42,7 +42,7 @@ function mountReader() {
         }
     }
     const badge = state.error ? '!' : state.busy ? '…' : state.count ? '✓' : '';
-    const title = '行间 · ' + (state.error || state.notice || '双语阅读');
+    const title = 'Hangjian · ' + (state.error || state.notice || '双语阅读');
     if (lastBadge === badge + title) return;
     lastBadge = badge + title;
     try {
