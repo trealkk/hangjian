@@ -1,11 +1,12 @@
 import { roots, scan, original, read } from './scan.js';
 import { frame, yieldUI } from './dom.js';
 import { labels, releaseTitle, own, candidates, skip } from './rules.js';
-import { splitText } from './segments.js';
+import { translateWith } from '../shared/glossary.js';
+import { localSegments, splitText } from './segments.js';
 import { createTranslator, needsGesture, remember, translateLocal } from '../shared/translation.js';
 
 // A local job owns observers, language packs and queues. Aborting the job releases them together.
-export async function doLocal(job, { update, problem, view, cache, tell }) {
+export async function doLocal(job, { update, problem, view, cache, tell, protect }) {
   const { painted, drop, flush, enqueue } = view;
   const { signal } = job.controller;
   const queue = new Set(),
@@ -73,43 +74,55 @@ export async function doLocal(job, { update, problem, view, cache, tell }) {
       throw e;
     }
   }
+  let modelFailed = false;
   async function localPart(p) {
-    const { text, lang, el } = p;
+    const { text, lang, el, literals } = p;
+    const exact = protect(text, literals)?.fixed;
+    if (exact) return (p.preferred = exact);
     const title = releaseTitle(text);
     if (title) return title;
     const known = labels.get(text.toLowerCase());
-    if (known && (el.closest('a,button,dt,dd') || (el.closest('header') && el.querySelector('a'))))
+    if (
+      known &&
+      (p.title || el.closest('a,button,dt,dd') || (el.closest('header') && el.querySelector('a')))
+    )
       return known;
-    if (job.model) {
-      const key = job.model + '\n' + text;
-      if (cache.model.has(key)) return cache.model.get(key);
-      const results = [];
-      for (const s of splitText(text)) {
-        try {
-          results.push(await translateLocal(job.model, s, signal));
-        } catch (e) {
-          issue = e.message;
-          queue.clear();
-          priority.clear();
-          throw e;
+    async function sentence(part) {
+      const useModel = job.model && !modelFailed;
+      const key = useModel ? job.model + '\n' + part : part;
+      const memo = useModel ? cache.model : cache.local;
+      const cacheKey = literals.length ? JSON.stringify([key, literals]) : key;
+      if (memo.has(cacheKey)) return memo.get(cacheKey);
+      const run = async (value) => {
+        signal.throwIfAborted();
+        if (useModel) {
+          const translated = [];
+          for (const segment of splitText(value))
+            translated.push(await translateLocal(job.model, segment, signal));
+          return translated.join('');
         }
+        if (blocked.has(lang)) throw Error('blocked');
+        const tr = await engine(lang);
+        signal.throwIfAborted();
+        return tr.translate(value, { signal });
+      };
+      try {
+        const zh = await translateWith(protect, part, run, literals);
+        signal.throwIfAborted();
+        remember(memo, cacheKey, zh);
+        return zh;
+      } catch (e) {
+        if (!useModel || signal.aborted) throw e;
+        modelFailed = true;
+        issue = '本机模型未就绪，已改用 Chrome 翻译';
+        return sentence(part);
       }
-      const val = results.join('');
-      remember(cache.model, key, val);
-      return val;
     }
-    if (cache.local.has(text)) return cache.local.get(text);
-    if (blocked.has(lang)) throw Error('blocked');
-    const tr = await engine(lang);
-    if (signal.aborted) return;
-    const results = [];
-    for (const s of splitText(text)) {
-      results.push(await tr.translate(s, { signal }));
-      if (signal.aborted) return;
-    }
-    const value = results.join('');
-    remember(cache.local, text, value);
-    return value;
+    // Keep context for a generative model; Chrome can reuse individual edited sentences.
+    if (job.model && !modelFailed) return sentence(text);
+    const result = [];
+    for (const part of localSegments(text, literals)) result.push(await sentence(part));
+    return result.join('');
   }
   async function pump() {
     if (signal.aborted || running) return;
@@ -154,7 +167,7 @@ export async function doLocal(job, { update, problem, view, cache, tell }) {
   }
   async function observe() {
     if (!job.model && (!window.isSecureContext || !('Translator' in globalThis)))
-      return problem(job, '本地翻译需要支持该功能的 HTTPS 网页');
+      return problem(job, '此页无法使用 Chrome 翻译，请检查 HTTPS 和翻译引擎');
     const monitored = new Set(),
       dirty = new Set();
 
@@ -186,6 +199,7 @@ export async function doLocal(job, { update, problem, view, cache, tell }) {
     };
     function forget(el) {
       monitored.delete(el);
+      for (const set of waiting.values()) set.delete(el);
       queue.delete(el);
       priority.delete(el);
       io.unobserve(el);
@@ -199,7 +213,10 @@ export async function doLocal(job, { update, problem, view, cache, tell }) {
     async function patch() {
       timer = null;
       if (signal.aborted) return;
-      const todo = Array.from(dirty);
+      const todo = [...dirty].filter((node) => {
+        for (let p = node.parentElement; p; p = p.parentElement) if (dirty.has(p)) return false;
+        return true;
+      });
       dirty.clear();
       for (const node of todo) {
         if (signal.aborted) return;
@@ -220,7 +237,11 @@ export async function doLocal(job, { update, problem, view, cache, tell }) {
       if (signal.aborted) return;
       for (const r of records) {
         const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-        if (!t || t.closest(skip)) continue;
+        if (
+          !t ||
+          (t.closest(skip) && !t.closest('code,kbd,samp,math,.katex,mjx-container,[role=math],.MathJax'))
+        )
+          continue;
         if (r.type === 'characterData') {
           if (relevant(t)) dirty.add(parentUnit(t) || t);
           continue;

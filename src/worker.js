@@ -67,9 +67,26 @@ chrome.runtime.onConnect.addListener((port) => {
     }
   });
 });
+let discovery;
+function discover(refresh) {
+  if (!refresh && discovery && Date.now() - discovery.time < 60000) return discovery.promise;
+  const promise = chrome.runtime
+    .sendNativeMessage(nativeName, { op: 'discover' })
+    .then((data) => (data?.codex ? data : { error: '请更新本机连接程序' }))
+    .catch(() => ({ error: '未安装本机连接程序' }));
+  discovery = { time: Date.now(), promise };
+  return promise;
+}
 chrome.runtime.onMessage.addListener((msg, s, reply) => {
   if (s.id !== chrome.runtime.id) return;
 
+  if (msg?.type === 'discover') {
+    const url = s.url?.split('#')[0];
+    if (url !== chrome.runtime.getURL('options.html') && url !== chrome.runtime.getURL('popup.html'))
+      return;
+    discover(msg.refresh === true).then(reply, () => reply({ error: '暂时无法连接本机程序' }));
+    return true;
+  }
   if (msg?.type !== 'probe' || s.url?.split('#')[0] !== chrome.runtime.getURL('options.html')) return;
   const payload = msg.model
     ? { op: 'local', model: msg.model, text: 'A short walk takes us to the river.' }

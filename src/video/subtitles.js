@@ -6,6 +6,7 @@ import {
   translateLocal,
   translateCaptions,
 } from '../shared/translation.js';
+import { translateWith } from '../shared/glossary.js';
 export function createScheduler(live) {
   function warn(s, msg) {
     if (!live(s) || s.warning === msg) return;
@@ -15,12 +16,27 @@ export function createScheduler(live) {
   async function quick(s, text, preview = false) {
     if (!text || s.fast.has(text) || s.refined.has(text) || !language(text)) return;
     const lang = language(text);
+    const plan = s.protect(text);
+    if (plan?.fixed) {
+      remember(s.fast, text, plan.fixed);
+      s.revision++;
+      if (text === s.current) s.view.paint();
+      s.transcript?.update();
+      return;
+    }
     if (s.disabled.has(lang)) return;
     if (s.busy) {
-      if (!preview) s.next = text;
+      if (!preview && text !== s.pending) {
+        s.next = text;
+        if (s.prefetching) s.quickTask?.abort();
+      }
       return;
     }
     s.busy = true;
+    s.pending = text;
+    s.prefetching = preview;
+    const task = (s.quickTask = new AbortController());
+    const signal = task.signal;
     try {
       if (!isSecureContext || !('Translator' in globalThis)) throw Error('Chrome 本地翻译不可用');
       let tr = s.models.get(lang);
@@ -36,16 +52,25 @@ export function createScheduler(live) {
         }
         s.models.set(lang, tr);
       }
-      const value = await tr.translate(text, { signal: s.ctrl.signal });
-      if (!live(s)) return;
+      if (signal.aborted) return;
+      const run = (t) => tr.translate(t, { signal });
+      const value = await (plan ? plan.translate(run) : run(text));
+      if (!live(s) || signal.aborted) return;
       remember(s.fast, text, value);
+      s.revision++;
       if (s.current === text) s.view.paint();
+      s.transcript?.update();
     } catch (e) {
-      if (!live(s)) return;
+      if (!live(s) || signal.aborted) return;
       if (!s.models.has(lang)) s.disabled.add(lang);
-      warn(s, needsGesture(e) ? '请在 Hangjian 设置里下载语言包' : 'Chrome 本地翻译暂不可用，等待时保留原字幕');
+      warn(
+        s,
+        needsGesture(e) ? '请在 Hangjian 设置里下载语言包' : 'Chrome 本地翻译暂不可用，等待时保留原字幕',
+      );
     } finally {
       s.busy = false;
+      s.pending = null;
+      s.quickTask = null;
       if (live(s) && s.next) {
         const next = s.next;
         s.next = null;
@@ -57,10 +82,10 @@ export function createScheduler(live) {
     if (!live(s) || s.busy || s.ad || !s.current || s.v.seeking || !s.rows.length) return;
     const time = s.v.currentTime,
       start = at(s.rows, time) + 1;
-    for (let i = start; i < Math.min(start + 3, s.rows.length); i++) {
+    for (let i = start; i < Math.min(start + (s.v.playbackRate > 1.3 ? 5 : 3), s.rows.length); i++) {
       const next = s.rows[i],
         text = next.text;
-      if (next.at - time > 10) break;
+      if (next.at - time > 10 * Math.max(1, s.v.playbackRate || 1)) break;
       if (
         text === s.current ||
         s.fast.has(text) ||
@@ -91,7 +116,15 @@ export function createScheduler(live) {
       now = Date.now(),
       time = s.v.currentTime;
     if (now < s.retryAt || (s.v.paused && s.startedBatch && s.refined.has(s.current))) return;
-    const texts = selectCues(s, cloud, time);
+    const prepared = new Map();
+    const texts = selectCues(s, cloud, time).filter((text) => {
+      const plan = s.protect(text);
+      prepared.set(text, plan);
+      const literal = plan?.fixed;
+      if (!literal) return true;
+      remember(s.refined, text, literal);
+      return false;
+    });
     if (!texts.length) return;
     if (cloud && s.batches >= 12) {
       s.failed = true;
@@ -107,21 +140,38 @@ export function createScheduler(live) {
     try {
       if (cloud) {
         s.batches++;
-        const translations = await translateCaptions(texts, controller.signal);
+        const plans = texts.map((t) => prepared.get(t));
+        const translations = await translateCaptions(
+          texts.map((t, i) => plans[i]?.masked || t),
+          controller.signal,
+        );
         if (!live(s) || seq !== s.seq) return;
-        texts.forEach((t, i) => remember(s.refined, t, translations[i]));
+        texts.forEach((t, i) => {
+          const plan = plans[i];
+          const value = plan ? plan.fixed || plan.restore(translations[i]) : translations[i];
+          if (value) remember(s.refined, t, value);
+          // Leave Chrome's result in place if the model lost a protected term.
+          // Never resubmit the same broken line on every timeupdate.
+          else s.rejected.add(t);
+        });
       } else {
-        const res = await translateLocal(s.model, texts[0], controller.signal);
+        const res = await translateWith(s.protect, texts[0], (t) =>
+          translateLocal(s.model, t, controller.signal),
+        );
         if (!live(s) || seq !== s.seq) return;
         remember(s.refined, texts[0], res);
       }
-      if (seq === s.seq) s.view.paint();
+      if (seq === s.seq) {
+        s.revision++;
+        s.view.paint();
+        s.transcript?.update();
+      }
     } catch {
       if (live(s) && !controller.signal.aborted) {
         s.failed = true;
         warn(
           s,
-          (cloud ? 'Codex 精译暂停' : 'Ollama 未连接') +
+          (cloud ? 'Codex 精译暂停' : '本机模型未连接') +
             (s.disabled.size ? '，保留原字幕' : '，继续用 Chrome 本地翻译'),
         );
       }

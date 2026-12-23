@@ -372,13 +372,13 @@ ol {
 li + li {
   margin-top: 4px;
 }
-body:has(#videoSection:not([hidden])) #primary {
+body:has(#videoSection.featured:not([hidden])) #primary {
   height: 40px;
   font-size: 14px;
   color: var(--jade);
   background: var(--tint);
 }
-body:has(#videoSection:not([hidden])) #primary:enabled:hover {
+body:has(#videoSection.featured:not([hidden])) #primary:enabled:hover {
   background: var(--tray);
 }
 body:has(#videoSection:not([hidden])) .settings {
@@ -386,4 +386,17 @@ body:has(#videoSection:not([hidden])) .settings {
 }
 body:has(#videoSection:not([hidden])) .settings .row {
   min-height: 42px;
+}
+
+#videoSection:not(.featured) {
+  margin-top: 4px;
+  background: var(--tray);
+}
+#videoSection:not(.featured) #videoToggle {
+  background: var(--pick);
+  color: var(--jade);
+}
+.actions {
+  flex-wrap: wrap;
+  align-items: center;
 }

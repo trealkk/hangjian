@@ -32,7 +32,8 @@
         <button id="videoToggle" aria-describedby="videoPrivacy" disabled>开启字幕翻译</button>
         <p id="videoDetail" role="status"></p>
         <div class="actions">
-          <button id="mode" hidden></button><button id="refine" hidden>开启 Codex 精译</button>
+          <button id="mode" hidden></button><button id="transcript" hidden>字幕文稿</button
+          ><button id="refine" hidden>开启 Codex 精译</button>
         </div>
         <p id="videoPrivacy"></p>
         <details id="recap" hidden>
@@ -40,28 +41,30 @@
           <ol></ol>
         </details>
       </section>
-      <div class="status" role="status" aria-live="polite">
-        <i id="dot"></i><span id="info">正在连接网页…</span><span id="count"></span>
-      </div>
-      <button id="primary" disabled>
-        <svg viewBox="0 0 24 24">
-          <path id="main-icon" d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14" />
-        </svg>
-        <span>开启本地双语</span><kbd id="key">⌥ ⇧ Y</kbd>
-      </button>
-      <div class="settings">
-        <div class="row">
-          <span id="style-heading">译文排版</span>
-          <div id="styles" role="group" aria-labelledby="style-heading">
-            <button data-style="native" aria-pressed="false" title="沿用原文字号和颜色">原样</button>
-            <button data-style="soft" aria-pressed="true" title="中文略小、颜色稍浅">柔和</button>
-            <button data-style="compact" aria-pressed="false" title="减小字号和段落间距">紧凑</button>
-          </div>
+      <div id="article">
+        <div class="status" role="status" aria-live="polite">
+          <i id="dot"></i><span id="info">正在连接网页…</span><span id="count"></span>
         </div>
-        <label class="row" for="auto"
-          ><span>此站自动翻译 <small>仅本地</small></span
-          ><input type="checkbox" role="switch" id="auto" disabled
-        /></label>
+        <button id="primary" disabled>
+          <svg viewBox="0 0 24 24">
+            <path id="main-icon" d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14" />
+          </svg>
+          <span>开启本地双语</span><kbd id="key">⌥ ⇧ Y</kbd>
+        </button>
+        <div class="settings">
+          <div class="row">
+            <span id="style-heading">译文排版</span>
+            <div id="styles" role="group" aria-labelledby="style-heading">
+              <button data-style="native" aria-pressed="false" title="沿用原文字号和颜色">原样</button>
+              <button data-style="soft" aria-pressed="true" title="中文略小、颜色稍浅">柔和</button>
+              <button data-style="compact" aria-pressed="false" title="减小字号和段落间距">紧凑</button>
+            </div>
+          </div>
+          <label class="row" for="auto"
+            ><span>此站自动翻译 <small>仅本地</small></span
+            ><input type="checkbox" role="switch" id="auto" disabled
+          /></label>
+        </div>
       </div>
       <section>
         <button id="codex" disabled aria-describedby="privacy">

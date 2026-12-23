@@ -1,4 +1,4 @@
-# Hangjian · 双语阅读 1.3.3 的第三方说明
+# Hangjian · 双语阅读 1.4.0 的第三方说明
 
 Hangjian 是独立开发的 Chrome 扩展。下列名称仅用于说明参考来源、兼容性和运行环境，不表示相关厂商或项目参与开发或认可本产品。
 
@@ -10,17 +10,17 @@ Hangjian 是独立开发的 Chrome 扩展。下列名称仅用于说明参考来
 - Hangjian 识别[页问的两个网页标记](https://github.com/Tabbit-Browser/read-frog/blob/1a81dfec8a840eeb3c52a302b2c2b3dd6e6bac6b/src/utils/constants/dom-labels.ts) `data-tab-translation-translation-mode` 和 `tab-translation-translated-content-wrapper`，以及[沉浸式翻译](https://github.com/immersive-translate/immersive-translate)的 `immersive-translate-target-wrapper`，用来跳过已有译文，避免重复翻译。
 - Anthropic 官网用于兼容性测试。部分短标签、产品名和版本格式用于翻译及名称保留规则。产品名称和商标归各自权利人所有。
 
-视频功能参考了用户提供的页问设置截图、[沉浸式翻译使用说明](https://immersivetranslate.com/zh-Hans/docs/usage/)和 [Trancy 的产品介绍](https://www.trancy.org/)中有关视频双语字幕和回读的交互思路。字幕绘制、播放器适配、翻译调度与预览插图由 Hangjian 独立实现。YouTube 播放器的元素名称只用于兼容，分发包不含视频、字幕或站点脚本。
+术语表、增量翻译和字幕文稿的交互参考了[页问公开更新日志](https://www.tabbit.com/docs/zh-CN/whats-new)中的功能描述。视频功能参考了用户提供的页问设置截图、[沉浸式翻译使用说明](https://immersivetranslate.com/zh-Hans/docs/usage/)和 [Trancy 的产品介绍](https://www.trancy.org/)中有关视频双语字幕和回读的交互思路。字幕绘制、播放器适配、翻译调度与预览插图由 Hangjian 独立实现。YouTube 播放器的元素名称只用于兼容，分发包不含视频、字幕或站点脚本。
 
 本版本的分发包未包含上述翻译产品的软件包。根据本项目开发记录和对公开文件的比对，未发现移植其翻译实现的证据。
 
 ## 设置界面
 
-1.3.3 的设置界面采用 Hangjian 自己的三页导航、海岸灯塔插画、阅读示例和可撤销的字幕风格预设。海岸插画以 SVG 编写，原稿见本目录的 coast.svg。未将参考截图、第三方界面代码、产品图标或其样式表放入设置页。早期功能参考及兼容性说明仍保留在上文。
+1.4.0 的设置界面采用 Hangjian 自己的四页导航、海岸灯塔插画、阅读示例和可撤销的字幕风格预设。海岸插画以 SVG 编写，原稿见本目录的 coast.svg。未将参考截图、第三方界面代码、产品图标或其样式表放入设置页。早期功能参考及兼容性说明仍保留在上文。
 
 ## 运行环境与开发工具
 
-- 本地翻译使用 Chrome 内置的 Translator 接口。手动精译通过本机连接程序调用用户已安装的 Codex CLI。安装及连接程序使用 Node.js 内置模块。可选的本机模型通过 [Ollama 本地接口](https://docs.ollama.com/api/chat) 连接。分发包不含 Chrome、语言包、Node.js、Codex CLI、Ollama 或任何模型权重。
+- 本地翻译使用 Chrome 内置的 Translator 接口。手动精译通过本机连接程序调用用户已安装的 Codex CLI。安装及连接程序使用 Node.js 内置模块。可选的本机模型通过 [Ollama 本地接口](https://docs.ollama.com/api/chat) 或 [LM Studio 本地接口](https://lmstudio.ai/docs/developer/rest/list) 连接。分发包不含 Chrome、语言包、Node.js、Codex CLI、Ollama、LM Studio 或任何模型权重。
 - 网页测试使用 [linkedom](https://github.com/WebReflection/linkedom) 0.18.12（ISC）。扩展图标由项目自绘的 SVG 通过 [sharp](https://github.com/lovell/sharp)（Apache-2.0）生成。两项工具均未打包进扩展或源码压缩包。
 - 构建和检查使用 esbuild、ESLint、globals、Prettier。浏览器测试使用 playwright-core 和本机 Chrome。开发工具的版本由 package-lock.json 锁定，安装包不含 node_modules。
 

@@ -1,3 +1,6 @@
+import { provider } from '../shared/models.js';
+import { openTranscript, recordCue } from './transcript.js';
+import { glossary } from '../shared/glossary.js';
 import * as preferences from '../shared/settings.js';
 import { yt, clean, videoKey, tracks, player, container, cc, cueText } from './player.js';
 import { createYouTube } from './youtube.js';
@@ -7,7 +10,8 @@ import { renderLayer } from './overlay.js';
 import { createButton } from './button.js';
 
 function mountVideo() {
-  let config = preferences.base,
+  let protect = glossary(),
+    config = preferences.base,
     pinned = false,
     session = null,
     status = '',
@@ -26,11 +30,15 @@ function mountVideo() {
     if (!live(s) || text === s.current) return;
     clearTimeout(s.delay);
     s.current = text;
+    if (!text || language(text)) recordCue(s, text);
+    s.transcript?.update();
     s.view.paint();
     if (yt && text && !language(text) && /\p{Script=Han}{2}/u.test(text)) {
       if (!s.chinese) {
         s.chinese = true;
         s.rows = [];
+        s.captured = [];
+        s.transcript?.update(true);
         s.resource = null;
         s.batch?.abort();
         s.recent = [];
@@ -85,11 +93,13 @@ function mountVideo() {
     if (!s) return;
     if (!yt) clearInterval(timer);
     s.batch?.abort();
+    s.quickTask?.abort();
     s.ctrl.abort();
     clearTimeout(s.delay);
     clearTimeout(s.emptyTimer);
     resetRoll(s);
     s.observer?.disconnect();
+    s.transcript?.dispose();
     s.view.dispose();
     for (const tr of s.models.values()) tr.destroy();
     if (s.restoreTrack && s.track?.mode === 'showing') s.track.mode = s.restoreTrack;
@@ -130,14 +140,36 @@ function mountVideo() {
       }
     } else {
       const all = tracks(s.v);
-      let t =
+      const other = [...s.v.textTracks].some(
+        (track) =>
+          track.mode === 'showing' &&
+          ['captions', 'subtitles'].includes(track.kind) &&
+          !all.includes(track),
+      );
+      if (other) return stop('请先在播放器里选择英文或日文字幕');
+      const t =
         all.find((a) => a.mode === 'showing') || all.find((a) => /^(en|ja)/i.test(a.language)) || all[0];
-      if (!t || s.track === t) return;
+      if (!t) {
+        if (s.track) stop('字幕轨道已移除');
+        return;
+      }
+      if (s.track === t) return;
+      if (s.track) {
+        s.track.removeEventListener('cuechange', s.cueListener);
+        s.seq++;
+        s.batch?.abort();
+        s.quickTask?.abort();
+        s.recent = [];
+        s.captured = [];
+        s.found = false;
+        clearCue(s);
+      }
       if (s.track && s.restoreTrack && s.track.mode === 'showing') s.track.mode = s.restoreTrack;
       s.track = t;
       s.restoreTrack = t.mode;
       if (t.mode !== 'showing') t.mode = 'showing';
-      t.addEventListener('cuechange', () => sync(s), { signal: s.ctrl.signal });
+      s.cueListener = () => sync(s);
+      t.addEventListener('cuechange', s.cueListener, { signal: s.ctrl.signal });
       s.rows = [];
       s.rowCount = 0;
     }
@@ -147,6 +179,10 @@ function mountVideo() {
     const v = s.v;
     s.ad = !!container(v)?.matches('.ad-showing,.ad-interrupting');
     if (s.ad || v.seeking || v.ended || Date.now() < s.quietUntil) {
+      if (s.ad) {
+        s.batch?.abort();
+        s.quickTask?.abort();
+      }
       clearCue(s);
       return;
     }
@@ -155,7 +191,13 @@ function mountVideo() {
       clearCue(s);
       return;
     }
-    if (s.track?.cues?.length && s.track.cues.length !== s.rowCount) {
+    const cues = s.track?.cues;
+    if (
+      cues &&
+      (cues.length !== s.rowCount || cues[0] !== s.firstRow || cues[cues.length - 1] !== s.lastRow)
+    ) {
+      s.firstRow = cues[0];
+      s.lastRow = cues[cues.length - 1];
       s.rowCount = s.track.cues.length;
       s.rows = Array.from(s.track.cues, (c) => ({
         at: c.startTime,
@@ -167,6 +209,7 @@ function mountVideo() {
       ? resolveYouTube(s, onScreen(v), at(s.rows, v.currentTime), (text) => change(s, text))
       : cueText(s.track);
     change(s, t);
+    s.transcript?.update();
     if (!s.preparing && s.recent.includes(t)) refine(s);
   }
   function start(v, manual, chromeOnly = false) {
@@ -179,6 +222,9 @@ function mountVideo() {
     const s = (session = {
       v,
       key,
+      protect,
+      revision: 0,
+      captured: [],
       engine,
       model: config.model,
       manual,
@@ -187,6 +233,7 @@ function mountVideo() {
       models: new Map(),
       fast: new Map(),
       refined: new Map(),
+      rejected: new Set(),
       recent: [],
       disabled: new Set(),
       current: '',
@@ -207,6 +254,7 @@ function mountVideo() {
         if (session !== s) return;
         s.seq++;
         s.batch?.abort();
+        s.quickTask?.abort();
         s.retryAt = 0;
         s.quietUntil = Date.now() + 140;
         s.recent = [];
@@ -229,12 +277,13 @@ function mountVideo() {
     if (!yt) v.addEventListener('emptied', () => session === s && stop('视频已切换，请重新开启翻译'), opts);
     v.addEventListener('ended', () => session === s && stop('视频已结束'), opts);
     attach(s);
+    if (!live(s)) return;
     decorate();
     s.view.notice(
       engine === 'hybrid'
         ? 'Chrome 先译 · Codex 仅精译本视频'
         : engine === 'ollama'
-          ? '字幕翻译已开启 · Ollama'
+          ? '字幕翻译已开启 · ' + provider(s.model)
           : '字幕翻译已开启 · Chrome 本地',
     );
     sync(s);
@@ -257,6 +306,7 @@ function mountVideo() {
       button.remove();
       return;
     }
+    if (session && yt && location.pathname.startsWith('/shorts/') && session.v !== player()) stop();
     if (session && !live(session)) stop('视频已切换，请重新开启翻译');
     const v = session?.v || player();
     if (yt && v) mount(v);
@@ -271,13 +321,13 @@ function mountVideo() {
       config.videoAuto &&
       !v.paused &&
       videoKey(v) !== lastAuto &&
-      location.pathname === '/watch'
+      (location.pathname === '/watch' || location.pathname.startsWith('/shorts/'))
     ) {
       start(v, false);
     }
     if (session) {
       attach(session);
-      sync(session);
+      if (session) sync(session);
     }
   }
   function snapshot() {
@@ -314,6 +364,8 @@ function mountVideo() {
       available: !!v && !ad,
       enabled: config.videoEnabled,
       on: !!s,
+      transcript: !!s?.transcript,
+      provider: provider(config.model),
       engine: s?.engine || preferences.engine(config),
       detail,
       history,
@@ -325,6 +377,22 @@ function mountVideo() {
   }
   function settings(changes, area) {
     if (area !== 'local') return;
+    if (changes.hjTerms) {
+      protect = glossary(changes.hjTerms.newValue);
+      if (session) {
+        session.protect = protect;
+        session.seq++;
+        session.batch?.abort();
+        session.quickTask?.abort();
+        session.fast.clear();
+        session.refined.clear();
+        session.rejected.clear();
+        session.recent = [];
+        session.revision++;
+        // Keep the displayed line stable, apply new vocabulary to the next cue.
+        session.next = null;
+      }
+    }
     if (changes.ytPin) {
       pinned = !!changes.ytPin.newValue;
       if (!pinned && yt) {
@@ -356,6 +424,13 @@ function mountVideo() {
     if (sender.id !== chrome.runtime.id || sender.tab || !msg.videoAction) return;
     init.then(() => {
       if (!active) return;
+      if (msg.videoAction === 'transcript' && session && live(session)) {
+        if (session.transcript) {
+          session.transcript.dispose();
+          session.transcript = null;
+        } else session.transcript = openTranscript(session, live);
+        session.view.place();
+      }
       if (msg.videoAction === 'mode' && session) {
         session.mode = (session.mode || preferences.mode(config)) === 'dual' ? 'zh' : 'dual';
         session.view.paint(true);
@@ -408,10 +483,11 @@ function mountVideo() {
   );
   addEventListener('pagehide', () => stop(), { signal: lifetime.signal });
   const init = chrome.storage.local
-    .get(['hjConfig', 'ytPin'])
+    .get(['hjConfig', 'ytPin', 'hjTerms'])
     .catch(() => ({}))
     .then((p) => {
       if (!active) return;
+      protect = glossary(p.hjTerms);
       config = preferences.normalize(p.hjConfig);
       pinned = !!p.ytPin;
       refresh();

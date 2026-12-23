@@ -154,7 +154,10 @@ export function createLayout(update) {
       drop(el);
       return;
     }
-    const text = (releaseTitle(part.text) || keepBrand(part.text, zh)).replace(/([。！？；，]) +/g, '$1');
+    const text = (part.preferred || releaseTitle(part.text) || keepBrand(part.text, zh)).replace(
+      /([。！？；，]) +/g,
+      '$1',
+    );
     if (prev && prev.text === part.text && prev.host.isConnected) {
       prev.model = job.model;
       if (prev.engine !== engine) {

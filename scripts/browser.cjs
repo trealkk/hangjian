@@ -1,4 +1,4 @@
-/* global window, document, innerWidth */
+/* global window, document, innerWidth, location, Element, VTTCue */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
@@ -27,19 +27,41 @@ function chromeFixture(version) {
         id: 'test',
         onMessage,
         sendMessage: async (m) =>
-          m.model ? { translation: '沿着小路走到河边。' } : { models: ['qwen3:4b'] },
+          m.model
+            ? { translation: '沿着小路走到河边。' }
+            : { codex: 'chatgpt', ollama: true, models: ['deepseek-r1:8b', 'qwen3:4b'] },
         getManifest: () => ({ version }),
       },
       storage: {
         local: { get: async () => database, set: async (values) => Object.assign(database, values) },
         onChanged: stub,
       },
-      scripting: { getRegisteredContentScripts: async () => [] },
+      scripting: {
+        getRegisteredContentScripts: async () => [],
+        executeScript: async ({ func, args }) => {
+          const v = document.createElement('video');
+          v.width = 1280;
+          v.height = 767;
+          v.muted = true;
+          v.setAttribute('aria-hidden', 'true');
+          document.body.append(v);
+          window.fixture.probe = func(...args);
+          return [{ result: window.fixture.probe }];
+        },
+      },
       commands: { getAll: async () => [{ name: 'toggle-local', shortcut: '⌥ ⇧ Y' }] },
       permissions: { contains: async () => false },
       tabs: {
         connect: () => ({ onMessage: stub, onDisconnect: stub }),
-        query: async () => [{ id: 1, url: 'https://www.youtube.com/watch?v=fixture' }],
+        query: async () => [
+          {
+            id: 1,
+            url:
+              location.hash === '#story'
+                ? 'https://www.anthropic.com/'
+                : 'https://www.youtube.com/watch?v=fixture',
+          },
+        ],
         sendMessage: async (id, msg) => {
           if (msg.videoAction) {
             if (msg.videoAction === 'local') Object.assign(video, { on: true, engine: 'chrome' });
@@ -54,10 +76,20 @@ function chromeFixture(version) {
   Object.defineProperty(window, 'Translator', {
     value: {
       availability: async () => 'available',
-      create: async () => ({ translate: async (text) => '译文 ' + text, destroy() {} }),
+      create: async () => ({
+        translate: async (text) => {
+          window.fixture.calls.push(text);
+          return '译文 ' + text;
+        },
+        destroy() {},
+      }),
     },
   });
-  window.fixture = { send, database };
+  window.fixture = { send, database, calls: [] };
+  const original = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (opts) {
+    return original.call(this, this.dataset.hjVideo === 'transcript' ? { mode: 'open' } : opts);
+  };
 }
 
 async function run() {
@@ -85,6 +117,8 @@ async function run() {
     });
     console.log('Checking options.html');
     await page.goto(origin + '/options.html');
+    await page.waitForSelector('#reading');
+    await page.click('nav a[href="#video"]');
     await page.waitForFunction(() => document.querySelector('#stage').innerText.includes('灯塔'));
     assert.equal(await page.locator('#version').textContent(), 'v' + version);
     if (process.env.HJ_CAPTURE)
@@ -118,22 +152,40 @@ async function run() {
     await page.selectOption('#localEngine', 'ollama');
     await page.waitForSelector('#detect');
     assert.equal(await page.inputValue('#localEngine'), 'chrome');
+    assert.equal(await page.inputValue('#model'), 'qwen3:4b');
     await page.click('#detect');
-    await page.selectOption('#model', 'qwen3:4b');
+    await page.waitForSelector('#useBoth:enabled');
     await page.click('#test');
     await page.getByText(/沿着小路/).waitFor();
+    await page.click('#useBoth');
+    await page.waitForFunction(() => window.fixture.database.hjConfig.videoEngine === 'ollama');
     await page.click('nav a[href="#reading"]');
-    await page.selectOption('#localEngine', 'ollama');
+    assert.equal(await page.inputValue('#localEngine'), 'ollama');
     await page.waitForFunction(() => window.fixture.database.hjConfig.localEngine === 'ollama');
     await page.click('nav a[href="#models"]');
     if (process.env.HJ_CAPTURE)
       await page.screenshot({ path: process.env.HJ_CAPTURE + '/models.png', fullPage: true });
     await page.click('nav a[href="#reading"]');
     await page.locator('#display label').first().click();
+    await page.click('nav a[href="#terms"]');
+    await page.fill('#termList', '!API => 接口\nAI safety\t人工智能安全\t研究');
+    await page.click('#saveTerms');
+    await page.getByText(/已保存。已开启/).waitFor();
+    await page.fill('#termFrom', 'cloud');
+    await page.fill('#termTo', '云端');
+    await page.click('#entry button');
+    await page.waitForFunction(() => window.fixture.database.hjTerms.includes('cloud => 云端'));
+    await page.fill('#termList', 'malformed');
+    await page.click('#saveTerms');
+    await page.getByText(/第 1 行/).waitFor();
+    await page.click('#undoTerms');
+    assert.match(await page.inputValue('#termList'), /云端/);
+    if (process.env.HJ_CAPTURE)
+      await page.screenshot({ path: process.env.HJ_CAPTURE + '/terms.png', fullPage: true });
     for (const width of [360, 760, 1024]) {
       await page.setViewportSize({ width, height: 800 });
       await page.emulateMedia({ colorScheme: width === 360 ? 'dark' : 'light' });
-      for (const hash of ['models', 'reading', 'video']) {
+      for (const hash of ['models', 'terms', 'reading', 'video']) {
         await page.click('nav a[href="#' + hash + '"]');
         await page.waitForSelector('#' + hash);
         assert(
@@ -146,7 +198,12 @@ async function run() {
     }
     await page.setViewportSize({ width: 400, height: 700 });
     console.log('Checking popup.html');
+    await page.goto(origin + '/popup.html#story');
+    await page.waitForSelector('#primary:enabled');
+    await page.waitForFunction(() => window.fixture.probe === false);
+    assert(await page.locator('#videoSection').isHidden());
     await page.goto(origin + '/popup.html');
+    await page.waitForSelector('#videoSection');
     await page.click('#primary');
     await page.getByText('还原网页原文').waitFor();
     await page.click('#refine');
@@ -167,11 +224,74 @@ async function run() {
     await page.evaluate(() => window.fixture.send({ hj: 'stop' }));
     assert.equal(await page.locator('main').innerHTML(), original);
 
+    console.log('Checking dynamic pages, glossary and code');
+    await page.evaluate(() => {
+      const p = document.querySelector('main p');
+      p.textContent = 'This sentence stays here. The second one changes.';
+      window.fixture.database.hjTerms = '!API => 接口';
+    });
+    await page.evaluate(() => window.fixture.send({ hj: 'local' }));
+    await page.waitForSelector('[data-hangjian-zh]');
+    const count = await page.evaluate(() => window.fixture.calls.length);
+    await page.evaluate(() => {
+      document.querySelector('p').firstChild.data =
+        'This sentence stays here. Only the last words changed.';
+    });
+    await page.locator('[data-hangjian-zh]').filter({ hasText: 'last words changed' }).waitFor();
+    assert.equal(await page.evaluate(() => window.fixture.calls.length), count + 1);
+    await page.evaluate(() => {
+      document.querySelector('p').firstChild.data = 'This sentence stays here. The second one changes.';
+    });
+    await page.locator('[data-hangjian-zh]').filter({ hasText: 'second one changes' }).waitFor();
+    assert.equal(await page.evaluate(() => window.fixture.calls.length), count + 1);
+    await page.evaluate(() => {
+      document.querySelector('p').innerHTML =
+        'Try <code>readFile(x)</code> with <math><mi>z</mi></math> in this example.';
+    });
+    await page.locator('[data-hangjian-zh]').filter({ hasText: 'readFile(x)' }).waitFor();
+    assert(!(await page.evaluate(() => window.fixture.calls.some((t) => t.includes('readFile')))));
+    await page.evaluate(() => window.fixture.send({ hj: 'stop' }));
     console.log('Checking player');
     await page.goto(origin + '/player');
     await page.addScriptTag({ url: origin + '/video.js' });
     await page.evaluate(() => window.fixture.send({ videoAction: 'local' }));
     await page.waitForSelector('video[data-hj-cues]');
+    await page.evaluate(() => {
+      const v = document.querySelector('video'),
+        track = v.textTracks[0];
+      Object.defineProperty(v, 'currentTime', { value: 0, writable: true });
+      track.addCue(new VTTCue(3601, 3604, 'Another test line.'));
+      v.dispatchEvent(new Event('timeupdate'));
+    });
+    await page.evaluate(() => window.fixture.send({ videoAction: 'transcript' }));
+    const panel = page.locator('[data-hj-video="transcript"]');
+    await panel.locator('button[aria-current=true]').waitFor();
+    await panel.getByText('Another test line.', { exact: true }).click();
+    assert.equal(await page.evaluate(() => document.querySelector('video').currentTime), 3601);
+    await panel.locator('button[aria-current=true]').filter({ hasText: 'Another test' }).waitFor();
+    await panel.locator('time').first().click();
+    await panel.locator('input').fill('nonexistent');
+    await panel.getByText('没有匹配的字幕').waitFor();
+    await panel.locator('input').fill('river');
+    await panel.locator('time').waitFor();
+    const download = page.waitForEvent('download');
+    await panel.getByText('下载 SRT').click();
+    const file = await download;
+    assert.match(
+      require('node:fs').readFileSync(await file.path(), 'utf8'),
+      /00:00:00,000 --> .*\n.*river/,
+    );
+    if (process.env.HJ_CAPTURE) await page.screenshot({ path: process.env.HJ_CAPTURE + '/transcript.png' });
+    const edge = await panel.locator('aside').boundingBox();
+    const layer = await page.locator('[data-hj-video=""]').boundingBox();
+    assert(layer.x + layer.width <= edge.x, 'captions must stay clear of the transcript');
+    await panel.getByText('关闭').click();
+    await page.evaluate(() => {
+      const v = document.querySelector('video');
+      delete v.currentTime;
+      const t = v.textTracks[0];
+      t.removeCue(t.cues[1]);
+    });
     await page.click('#next');
     await page.waitForFunction(() =>
       document.querySelector('video').textTracks[0].activeCues[0]?.text.includes('bridge'),

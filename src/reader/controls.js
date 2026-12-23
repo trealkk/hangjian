@@ -18,10 +18,11 @@ import {
   own,
 } from './rules.js';
 import { frame, set } from './dom.js';
+import { translateWith } from '../shared/glossary.js';
 import { createTranslator, remember } from '../shared/translation.js';
 // Interface translations stay local, including when the article switches to Codex.
 // Keep the original text node and event target in place. Only add a sibling or a title.
-export function watchControls(localCache) {
+export function watchControls(localCache, protect) {
   const active = new Map(),
     engines = new Map(),
     visible = new Set(),
@@ -109,7 +110,7 @@ export function watchControls(localCache) {
       (/[\u3400-\u9fff]/.test(text) && !/[\u3041-\u30fa]/.test(text))
     )
       return;
-    const known = labels.get(text.toLowerCase()),
+    const known = protect(text)?.fixed || labels.get(text.toLowerCase()),
       lang = source(text);
     if (!known && (mirror || el.matches(cardCategory) || !lang)) return;
     return { el, text, last, lang, known, headline: !!headline };
@@ -277,7 +278,7 @@ export function watchControls(localCache) {
         const tr = engines.get(p.lang);
         if (!tr) continue;
         if (!localCache.has(p.text)) {
-          const zh = await tr.translate(p.text, { signal });
+          const zh = await translateWith(protect, p.text, (part) => tr.translate(part, { signal }));
           if (signal.aborted) return;
           remember(localCache, p.text, zh);
         }

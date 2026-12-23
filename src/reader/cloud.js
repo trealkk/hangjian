@@ -1,7 +1,7 @@
 import { roots, scan, read } from './scan.js';
 import { splitText } from './segments.js';
 import { remember, translateArticle } from '../shared/translation.js';
-export async function doCloud(job, { update, problem, view, cache }) {
+export async function doCloud(job, { update, problem, view, cache, protect }) {
   const { enqueue, flush } = view;
   const parts = [];
   for (const root of roots())
@@ -19,7 +19,15 @@ export async function doCloud(job, { update, problem, view, cache }) {
   // Prioritize the visible area for multi-batch pages. Never send future DOM changes.
   parts.sort((a, b) => a.priority - b.priority);
   for (const part of parts) {
-    part.keys = splitText(part.text);
+    const plan = protect(part.text, part.literals);
+    if (plan?.fixed) {
+      part.preferred = plan.fixed;
+      enqueue(job, part, plan.fixed, 'codex');
+      part.done = true;
+      continue;
+    }
+    part.plan = plan;
+    part.keys = splitText(plan?.masked || part.text);
     for (const k of part.keys) {
       if (memo.has(k) || uniq.has(k)) continue;
       uniq.add(k);
@@ -37,7 +45,9 @@ export async function doCloud(job, { update, problem, view, cache }) {
     for (const p of parts) {
       if (!p.done && p.keys.every((k) => memo.has(k))) {
         p.done = true;
-        enqueue(job, p, p.keys.map((k) => memo.get(k)).join(''), 'codex');
+        const raw = p.keys.map((k) => memo.get(k)).join('');
+        const value = p.plan ? p.plan.restore(raw) : raw;
+        if (value) enqueue(job, p, value, 'codex');
       }
     }
   };

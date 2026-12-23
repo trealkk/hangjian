@@ -1,3 +1,4 @@
+import { provider, codexReady } from './shared/models.js';
 import { base, read, readingStyle } from './shared/settings.js';
 import { startVideo } from './video/panel.js';
 import { ensureContent, siteId, setReaderAuto } from './shared/sites.js';
@@ -5,6 +6,7 @@ const el = (id) => document.getElementById(id);
 const primary = el('primary'),
   codex = el('codex'),
   auto = el('auto');
+let connection;
 let preferences = base,
   tab,
   pattern,
@@ -27,7 +29,10 @@ function display(s) {
   el('info').textContent =
     s.error ||
     s.notice ||
-    '网页 · ' + (preferences.localEngine === 'ollama' ? 'Ollama 本机翻译' : 'Chrome 本地翻译');
+    '网页 · ' +
+      (preferences.localEngine === 'ollama'
+        ? provider(preferences.model) + ' 本机翻译'
+        : 'Chrome 本地翻译');
   el('info').parentNode.className =
     'status ' + (s.error || s.blocked ? 'error' : s.busy ? 'busy' : on ? 'active' : '');
   el('count').textContent =
@@ -61,6 +66,22 @@ function display(s) {
       ? '可关闭面板继续阅读，精译完成后自动替换。'
       : '本次使用了 Codex。其他页面仍默认使用本地翻译。'
     : '精译会将正文发送给 OpenAI，使用 Codex 额度。';
+  if (connection && !cloud && !codexReady(connection.codex)) {
+    codex.querySelector('span').textContent = '连接 Codex';
+    el('scope').textContent = '设置';
+    el('privacy').textContent = connection.error || '请先安装并登录 Codex。网页可继续用本机翻译。';
+  } else if (connection?.codex === 'apiKey' && !keep) {
+    el('privacy').textContent = '精译会将正文发送给 OpenAI，使用已配置的 API 密钥，可能产生费用。';
+  }
+  if (
+    !on &&
+    !s.blocked &&
+    !s.error &&
+    preferences.localEngine === 'ollama' &&
+    connection &&
+    !connection.models?.includes(preferences.model)
+  )
+    el('info').textContent = '本机模型未连接 · 可用 Chrome 后备';
   if (s.style) styleButtons(s.style);
 }
 function warn(t) {
@@ -96,7 +117,12 @@ async function openPopup() {
   const url = new URL(tab.url);
   el('host').textContent = url.hostname;
   preferences = await read();
-  startVideo(tab.id, url).catch(() => {});
+  const discovery = chrome.runtime.sendMessage({ type: 'discover' }).catch(() => null);
+  discovery.then((result) => {
+    connection = result;
+    if (ready) display(state);
+  });
+  startVideo(tab.id, url, () => connection).catch(() => {});
   try {
     const first = await ensureContent(tab.id, 'reader');
     ready = true;
@@ -115,7 +141,10 @@ async function openPopup() {
   }
 }
 primary.onclick = () => act(state.mode === 'off' ? 'local' : 'stop');
-codex.onclick = () => act(state.mode === 'codex' && !state.more && !state.error ? 'local' : 'codex');
+codex.onclick = () =>
+  connection && !codexReady(connection.codex) && state.mode !== 'codex'
+    ? chrome.tabs.create({ url: chrome.runtime.getURL('options.html#models') })
+    : act(state.mode === 'codex' && !state.more && !state.error ? 'local' : 'codex');
 for (const btn of document.querySelectorAll('[data-style]'))
   btn.onclick = async () => {
     const value = btn.dataset.style;

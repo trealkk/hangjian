@@ -29,6 +29,10 @@ const protectedNodes = [
   'video',
   'iframe',
   'math',
+  '.katex',
+  'mjx-container',
+  '[role=math]',
+  '.MathJax',
   '[contenteditable]:not([contenteditable=false])',
   '[translate=no]',
   '.notranslate',
@@ -68,6 +72,8 @@ const nested =
 const fonts = '"PingFang SC","Microsoft YaHei","Source Han Sans SC","Noto Sans SC",system-ui,sans-serif';
 const labels = new Map(
   Object.entries({
+    explore: '探索',
+    catalog: '目录',
     'learn more': '了解更多',
     'read more': '阅读更多',
     'model details': '模型详情',
@@ -222,7 +228,15 @@ if (isAnthropic)
 const product =
   /^(?:Claude(?: (?:Code|AI|Corps|Cowork|Conjectures))?|(?:Claude )?(?:Fable|Mythos|Sonnet|Opus|Haiku))(?: \d+(?:\.\d+)*)?$/i;
 function releaseTitle(text) {
-  if (!isAnthropic || !/^Introducing /i.test(text)) return;
+  if (!isAnthropic) return;
+  const hero = text.replace(/^[\uE000-\uF8FF]\s*/, '');
+  if (
+    /^Claude /i.test(hero) &&
+    hero.includes(' and ') &&
+    hero.split(' and ').every((name) => product.test(name))
+  )
+    return hero.replace(' and ', ' 和 ');
+  if (!/^Introducing /i.test(text)) return;
   const names = text.slice(12).split(/ (?:and|&) /i);
   if (names.every((name) => product.test(name))) return '推出 ' + names.join(' 和 ');
 }

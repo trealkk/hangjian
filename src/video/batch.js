@@ -22,6 +22,7 @@ export function selectCues(s, cloud, time) {
       !text ||
       texts.has(text) ||
       s.refined.has(text) ||
+      s.rejected?.has(text) ||
       text.length > 600 ||
       text.length > remaining ||
       texts.size >= limit ||

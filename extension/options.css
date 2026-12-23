@@ -864,3 +864,83 @@ footer {
     transition: none !important;
   }
 }
+.bridge {
+  margin-top: 22px;
+  padding: 24px;
+}
+.bridge p {
+  margin: 10px 0;
+}
+.bridge details {
+  border: 0;
+  padding-bottom: 0;
+}
+#applyRow button {
+  font-size: 13px;
+  padding: 7px 11px;
+}
+#terms label {
+  display: block;
+  margin: 14px 0;
+  font-weight: 540;
+}
+#terms input:not([type='checkbox']),
+#termList {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  margin-top: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font: inherit;
+  color: var(--ink);
+}
+#termList {
+  resize: vertical;
+  min-height: 200px;
+  line-height: 1.8;
+  font-size: 14px;
+}
+#termCount {
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 400;
+}
+#terms input[type='checkbox'] {
+  accent-color: var(--jade);
+}
+.termActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+#termStatus,
+#modelStatus {
+  font-size: 13px;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  nav {
+    gap: 18px;
+  }
+  .brand span {
+    display: none;
+  }
+}
+@media (max-width: 590px) {
+  nav {
+    gap: 6px;
+    justify-content: space-between;
+  }
+  nav svg {
+    display: none;
+  }
+  nav a {
+    font-size: 13px;
+  }
+}

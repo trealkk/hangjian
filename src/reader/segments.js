@@ -1,3 +1,11 @@
+const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
+export function localSegments(text, literals) {
+  // Keep code and math intact. Reuse unchanged sentences during live edits.
+  if (literals.length || /[\x60$]|\\[([]/.test(text)) return [text];
+  return Array.from(sentences.segment(text), (x) => x.segment.trim())
+    .filter(Boolean)
+    .flatMap(splitText);
+}
 export function splitText(text) {
   const out = [];
   while (text.length > 3200) {

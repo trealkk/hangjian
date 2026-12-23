@@ -4,7 +4,7 @@ const vm = require('node:vm'),
   fs = require('node:fs'),
   assert = require('node:assert/strict');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-function setup(yt = false, settings = {}, broken = false) {
+function setup(yt = false, settings = {}, broken = false, terms = '') {
   const { window, document } = parseHTML(
     '<html><head></head><body><div id="movie_player"><video></video><div class="ytp-caption-window-container"><span class="ytp-caption-segment">First sentence</span></div><div class="ytp-right-controls"><button aria-pressed="false" class="ytp-subtitles-button">CC</button></div></div></body></html>',
   );
@@ -34,7 +34,7 @@ function setup(yt = false, settings = {}, broken = false) {
     textTracks: [track],
   }))
     Object.defineProperty(v, k, { value, writable: true });
-  v.getBoundingClientRect = () => ({ width: 800, height: 400, left: 0, top: 0 });
+  v.getBoundingClientRect = () => ({ width: 800, height: 400, left: 0, top: 0, right: 800, bottom: 400 });
   button.onclick = () =>
     button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
   const root = document.createElement('div');
@@ -51,7 +51,7 @@ function setup(yt = false, settings = {}, broken = false) {
   const chrome = {
     runtime: { id: 'hj', onMessage: { addListener: (f) => (listen = f), removeListener() {} } },
     storage: {
-      local: { get: async () => ({ ytPin: yt, hjConfig: settings }) },
+      local: { get: async () => ({ ytPin: yt, hjConfig: settings, hjTerms: terms }) },
       onChanged: { addListener: (f) => (change = f), removeListener() {} },
     },
   };
@@ -63,6 +63,8 @@ function setup(yt = false, settings = {}, broken = false) {
     AbortController,
     location,
     URL,
+    innerWidth: 1200,
+    innerHeight: 800,
     isSecureContext: true,
     addEventListener() {},
     setInterval() {},

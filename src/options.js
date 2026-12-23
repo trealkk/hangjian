@@ -1,3 +1,5 @@
+import { provider, modelName } from './shared/models.js';
+import { initTerms } from './options/terms.js';
 import { base, normalize, mode, engine, readingStyle } from './shared/settings.js';
 import { pin as pinVideo, youTube } from './shared/sites.js';
 import { initModels } from './options/models.js';
@@ -31,11 +33,7 @@ function fieldValue(field) {
 function render() {
   for (const k of Object.keys(c)) {
     const field = el(k);
-    if (k === 'model') {
-      if (c.model && ![...field.options].some((o) => o.value === c.model))
-        field.add(new Option(c.model, c.model));
-      el('modelRow').hidden = !field.options.length;
-    }
+    if (k === 'model') continue;
     setField(field, c[k]);
   }
   el('ytPin').checked = pinned;
@@ -47,8 +45,10 @@ function render() {
       ? '字幕会分批发给 OpenAI，使用 Codex 额度。每轮最多 12 批。'
       : engine(c) === 'chrome'
         ? '使用 Chrome 语言包，字幕留在本机。'
-        : 'Chrome 先译，Ollama 在本机精译。需保持 Ollama 运行。';
-  el('test').disabled = !c.model;
+        : 'Chrome 先译，' + provider(c.model) + ' 在本机精译。';
+  const label = c.model ? provider(c.model) + ' · ' + modelName(c.model) : '选择本机模型…';
+  el('localEngine').querySelector('option[value=ollama]').textContent = label;
+  el('videoEngine').querySelector('option[value=ollama]').textContent = 'Chrome 先译 + ' + label;
   el('sample').dataset.display = c.display;
   const onlyChinese = mode(c) === 'zh';
   el('srcPanel').hidden = onlyChinese;
@@ -89,6 +89,7 @@ function changeStyle(value) {
 }
 function bindFields() {
   for (const key of Object.keys(base)) {
+    if (key === 'model') continue;
     const field = el(key);
     field.onchange = (event) => {
       const value = fieldValue(event.target);
@@ -97,7 +98,7 @@ function bindFields() {
         location.hash = 'models';
         showSection();
         el('detect').focus();
-        feedback('请先检测并选择本机模型，再返回上方选择 Ollama。', true);
+        feedback('请选择模型，再点「用于网页」或「用于字幕」。', true);
         return;
       }
       commit({ [key]: value });
@@ -154,14 +155,15 @@ function showSection() {
 async function init() {
   el('version').textContent = 'v' + chrome.runtime.getManifest().version;
   const [p, allowed] = await Promise.all([
-    chrome.storage.local.get(['hjConfig', 'ytPin', 'quiet', 'readingStyle']),
+    chrome.storage.local.get(['hjConfig', 'ytPin', 'hjTerms', 'quiet', 'readingStyle']),
     chrome.permissions.contains({ origins: [youTube] }),
   ]);
   c = normalize(p.hjConfig);
   pinned = !!p.ytPin && allowed;
   if (!pinned && c.videoAuto) await commit({ videoAuto: false });
   changeStyle(readingStyle(p));
-  feedback = initModels(() => c, saved);
+  feedback = initModels(() => c, saved, commit);
+  initTerms(p.hjTerms, saved);
   bindFields();
   render();
   const shortcut = (await chrome.commands.getAll()).find((cmd) => cmd.name === 'toggle-local')?.shortcut;

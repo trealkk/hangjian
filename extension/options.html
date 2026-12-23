@@ -14,20 +14,24 @@
           <img src="icons/48.png" alt="" width="34" height="34" /><b>Hangjian</b><span>偏好设置</span>
         </div>
         <nav aria-label="翻译设置">
-          <a href="#video" aria-current="page"
-            ><svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3ZM6 12h4m4 0h4M6 16h12" /></svg
-            >视频字幕</a
-          >
-          <a href="#reading"
+          <a href="#reading" aria-current="page"
             ><svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14" /></svg
             >网页阅读</a
           >
+          <a href="#video"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3ZM6 12h4m4 0h4M6 16h12" /></svg
+            >视频字幕</a
+          >
+          <a href="#terms"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-7-4-7 4zM9 9h6" /></svg
+            >术语表</a
+          >
           <a href="#models"
             ><svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4" /></svg
-            >本机模型</a
+            >翻译引擎</a
           >
         </nav>
         <div class="save" role="status">
@@ -37,7 +41,7 @@
       </div>
     </header>
     <main class="shell">
-      <section id="video" aria-labelledby="videoTitle">
+      <section id="video" hidden aria-labelledby="videoTitle">
         <div class="heading">
           <div>
             <h1 id="videoTitle">视频字幕</h1>
@@ -146,7 +150,7 @@
               <option value="hybrid">Chrome 先译 + Codex 精译</option>
               <option value="follow">跟随网页本机引擎</option>
               <option value="chrome">仅 Chrome 本地</option>
-              <option value="ollama">Chrome 先译 + Ollama</option>
+              <option value="ollama">Chrome 先译 + 本机模型</option>
             </select>
             <p id="videoNote"></p>
           </div>
@@ -164,12 +168,13 @@
         </div>
       </section>
 
-      <section id="reading" hidden aria-labelledby="readTitle">
+      <section id="reading" aria-labelledby="readTitle">
         <div class="heading">
           <div>
             <h1 id="readTitle">网页阅读</h1>
             <p>
-              从 Hangjian 弹窗开启双语阅读<span id="keyHint">，或按 <kbd id="key">⌥ ⇧ Y</kbd> 切换原文</span>。
+              从 Hangjian 弹窗开启双语阅读<span id="keyHint">，或按 <kbd id="key">⌥ ⇧ Y</kbd> 切换原文</span
+              >。
             </p>
           </div>
         </div>
@@ -204,18 +209,57 @@
             <h3><label for="localEngine">网页本机引擎</label></h3>
             <select id="localEngine">
               <option value="chrome">Chrome 本地翻译</option>
-              <option value="ollama">Ollama 本机模型</option>
+              <option value="ollama">本机模型</option>
             </select>
             <p>自动翻译沿用这里的选择。需要 Codex 精译正文时，在弹窗手动开启。</p>
           </div>
         </div>
       </section>
 
+      <section id="terms" hidden aria-labelledby="termsTitle">
+        <div class="heading">
+          <div>
+            <h1 id="termsTitle">术语表</h1>
+            <p>网页和字幕共用一份简体中文译名表。只保存在这台设备上。</p>
+          </div>
+        </div>
+        <div class="sources">
+          <div class="panel source">
+            <h2>添加术语</h2>
+            <p>将产品名、专业词汇译成你习惯的写法。原词和译名相同时保留原文。</p>
+            <form id="entry">
+              <label>原词<input id="termFrom" required maxlength="80" placeholder="alignment" /></label>
+              <label>简体中文<input id="termTo" required maxlength="120" placeholder="对齐" /></label>
+              <label>备注（可选）<input id="termNote" maxlength="160" placeholder="AI 安全" /></label>
+              <label><input type="checkbox" id="caseSensitive" /> 区分大小写</label>
+              <button class="solid" type="submit">添加到术语表</button>
+            </form>
+          </div>
+          <div class="panel source">
+            <h2>我的术语 <small id="termCount"></small></h2>
+            <p>
+              可以从表格粘贴多行。每行用 Tab 或 =&gt; 隔开原词、译名和备注。在原词前加 !
+              区分大小写。删除整行即可移除。
+            </p>
+            <textarea
+              id="termList"
+              spellcheck="false"
+              aria-label="批量编辑术语"
+              placeholder="alignment => 对齐 => AI 安全&#10;!Claude => Claude"
+            ></textarea>
+            <div class="termActions">
+              <button id="saveTerms" class="solid">保存修改</button>
+              <button id="undoTerms">撤销编辑</button>
+            </div>
+            <p id="termStatus" role="status"></p>
+          </div>
+        </div>
+      </section>
       <section id="models" hidden aria-labelledby="modelsTitle">
         <div class="heading">
           <div>
-            <h1 id="modelsTitle">本机模型</h1>
-            <p>默认使用 Chrome 语言包。想用千问等模型，可以连接本机的 Ollama。</p>
+            <h1 id="modelsTitle">翻译引擎</h1>
+            <p>自动检查这台电脑上的语言包和模型。检测不会发送正文或字幕，不会下载或启动模型。</p>
           </div>
         </div>
         <div class="sources">
@@ -232,26 +276,49 @@
             <h2>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4" /></svg
-              >Ollama
+              >本机模型
             </h2>
-            <p>先打开 Ollama。Hangjian 只从 127.0.0.1:11434 读取本机已安装的模型列表。</p>
-            <button id="detect" class="solid">检测模型</button>
+            <p>
+              可选 Ollama 已安装或 LM Studio
+              已加载的模型，包括千问。网页和字幕都用本机模型时，共用同一个模型。
+            </p>
+            <button id="detect">重新检测</button>
             <div id="modelRow" hidden>
               <label for="model" class="sr-only">选择本机模型</label
               ><select id="model"></select
               ><button id="test">试译一句</button>
             </div>
+            <div class="termActions" id="applyRow" hidden>
+              <button class="solid" id="usePage">用于网页</button>
+              <button id="useVideo">用于字幕</button>
+              <button id="useBoth">两者都用</button>
+            </div>
             <p id="modelStatus" role="status" hidden></p>
           </div>
+        </div>
+        <div class="panel source bridge">
+          <h2>Codex 精译</h2>
+          <p id="codexStatus" role="status">正在检查本机连接…</p>
+          <p>Codex 使用云端模型。只有你手动开启后，才会将正文或字幕发送给 OpenAI，使用登录账号的额度。</p>
+          <details id="bridgeHelp">
+            <summary>在这台电脑上连接模型</summary>
+            <p>
+              使用 macOS 时，解压完整安装包，在该目录运行
+              <code>node install.cjs</code>，然后重新加载扩展。Chrome 本地翻译无需安装此程序。
+            </p>
+            <p>
+              使用 Codex 时，先在 Codex 客户端或命令行登录。仅登录 ChatGPT 网页无法连接。使用千问时，请启动
+              Ollama 或 LM Studio 的本地服务。
+            </p>
+          </details>
         </div>
         <div class="help">
           <h2>模型与数据</h2>
           <details>
             <summary>如何使用千问？</summary>
             <p>
-              在 Ollama 中安装本地版 Qwen3，例如
-              qwen3:4b。点「检测模型」并选中模型，试译成功后到视频或网页设置中选择
-              Ollama。Hangjian 不会自动下载模型。
+              在 Ollama 中安装本地版 Qwen，或在 LM Studio
+              中加载千问并启动本地服务。点击「重新检测」后可直接试译或应用。千问聊天客户端的登录状态不能代替本机模型。
             </p>
           </details>
           <details>

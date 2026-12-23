@@ -4,9 +4,27 @@
 const origin = 'chrome-extension://gaaobopmpomnhopgbklapmfoamfobjac/';
 
 async function dispatch(message, signal) {
+  if (message?.op === 'discover') {
+    const list = { op: 'models' };
+    const [codex, ollama, studio] = await Promise.all([
+      require('./codex.cjs').status(signal),
+      require('./ollama.cjs').handle(list, signal),
+      require('./studio.cjs').handle(list, signal),
+    ]);
+    return {
+      codex,
+      ollama: !ollama.error,
+      studio: !studio.error,
+      models: [...(ollama.models || []), ...(studio.models || [])],
+    };
+  }
   if (message?.op === 'models' || message?.op === 'local') {
     try {
-      return await require('./ollama.cjs').handle(message, signal);
+      const adapter =
+        message.op === 'local' && typeof message.model === 'string' && message.model.startsWith('lmstudio:')
+          ? require('./studio.cjs')
+          : require('./ollama.cjs');
+      return await adapter.handle(message, signal);
     } catch {
       return { error: '本机模型连接失败' };
     }

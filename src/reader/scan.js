@@ -1,12 +1,32 @@
 import { skip, norm, source, heading, candidates, strong, nested, controls, regions } from './rules.js';
 import { yieldUI } from './dom.js';
-function original(el) {
+const inline = 'code,kbd,samp,math,.katex,mjx-container,[role=math],.MathJax';
+function original(el, literals) {
   if (el.childNodes.length === 1 && el.firstChild.nodeType === 3) return norm(el.firstChild.nodeValue);
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
   let t = '',
     n;
   while ((n = walk.nextNode())) {
     const p = n.parentElement;
+    const island = p !== el && p.closest(inline);
+    if (island && el.contains(island)) {
+      if (island.parentElement.closest(skip) || !island.checkVisibility({ visibilityProperty: true }))
+        continue;
+      if (!seen.has(island)) {
+        seen.add(island);
+        const raw = norm(
+          island.querySelector('annotation[encoding="application/x-tex"]')?.textContent ||
+            island.getAttribute('aria-label') ||
+            island.textContent,
+        );
+        if (raw) {
+          t += raw;
+          literals?.push(raw);
+        }
+      }
+      continue;
+    }
     if (
       p !== el &&
       (p.closest(skip) || !p.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
@@ -27,8 +47,10 @@ function read(el) {
     return;
   const rect = el.getBoundingClientRect();
   if (rect.width < 4 || rect.height < 4 || rect.right <= 0) return;
-  const text = original(el),
-    lang = source(text);
+  const literals = [];
+  const text = original(el, literals);
+  if (text.length > 15000 || literals.length > 128) return;
+  const lang = source(literals.reduce((s, x) => s.replace(x, ''), text));
   if (!lang) return;
   const title = !!el.closest(heading);
   const block =
@@ -38,7 +60,7 @@ function read(el) {
       text.length > (lang === 'ja' ? 24 : 74));
   const priority =
     rect.bottom < 0 ? -rect.bottom : rect.top > window.innerHeight ? rect.top - window.innerHeight : 0;
-  return { el, text, lang, block, title, priority };
+  return { el, text, lang, block, title, priority, literals };
 }
 function roots() {
   const main = [...document.querySelectorAll('main,[role="main"]')].filter(

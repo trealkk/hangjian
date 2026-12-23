@@ -95,7 +95,11 @@ export function renderLayer(s, { live, showTracks, settings }) {
     if (force) show(displayed, translation, true);
     // Hold both lines as one pair. A gap may be a transient DOM removal.
     // A slow or failed engine must still give the original back promptly.
-    if (holdTimer !== null) return;
+    // When an empty frame is immediately followed by new text, allow that
+    // translation its full latency budget, independent of the gap timer.
+    if (holdTimer !== null && (!text || paint.awaiting)) return;
+    clearTimeout(holdTimer);
+    paint.awaiting = !!text;
     holdTimer = setTimeout(
       () => {
         holdTimer = null;
@@ -114,7 +118,7 @@ export function renderLayer(s, { live, showTracks, settings }) {
     const parent = full && full.contains(s.v) ? full : document.body;
     if (parent !== host.parentElement) parent.append(host);
     const rect = s.v.getBoundingClientRect();
-    width = rect.width;
+    width = rect.width - (s.transcript?.fit(rect) || 0);
     const left = rect.left,
       top = rect.top;
     for (const [key, n] of Object.entries({ left, top, width, height: rect.height }))

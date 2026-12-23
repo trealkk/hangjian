@@ -1,3 +1,4 @@
+import { glossary } from '../shared/glossary.js';
 import { createLayout } from './layout.js';
 import { createToast } from './toast.js';
 import { watchControls } from './controls.js';
@@ -21,7 +22,17 @@ function mountReader() {
     sequence = 0;
   const view = createLayout(update);
   const { tell, clearToast } = createToast(stop);
-  const services = { view, cache, tell, update, problem };
+  let protect = glossary();
+  const services = {
+    get protect() {
+      return protect;
+    },
+    view,
+    cache,
+    tell,
+    update,
+    problem,
+  };
   const { switchStyle } = view;
   const fresh = () => ({ mode: 'off', busy: false, count: 0, more: false, notice: '', error: '' });
   let state = fresh();
@@ -91,7 +102,7 @@ function mountReader() {
     state = { ...state, mode, busy: true, notice: '正在识别正文…', more: false, error: '' };
     update({}, true);
     try {
-      interfaceReader ??= watchControls(cache.local);
+      interfaceReader ??= watchControls(cache.local, protect);
       if (mode === 'local') await doLocal(job, services);
       else await doCloud(job, services);
     } catch (e) {
@@ -99,14 +110,24 @@ function mountReader() {
     }
   }
   const prefs = chrome.storage.local
-    .get(['quiet', 'readingStyle', 'hjConfig'])
+    .get(['quiet', 'readingStyle', 'hjConfig', 'hjTerms'])
     .then((p) => {
       config = normalize(p.hjConfig);
+      protect = glossary(p.hjTerms);
       view.setDisplay(config.display);
       switchStyle(readingStyle(p));
     })
     .catch(() => {});
   chrome.storage.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && changes.hjTerms) {
+      protect = glossary(changes.hjTerms.newValue);
+      Object.values(cache).forEach((map) => map.clear());
+      if (current) {
+        // A glossary edit never authorizes a new cloud request.
+        stop();
+        start('local');
+      }
+    }
     if (area === 'local' && changes.readingStyle) switchStyle(changes.readingStyle.newValue);
     if (area === 'local' && changes.hjConfig) {
       const old = config;

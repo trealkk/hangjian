@@ -53,6 +53,12 @@ function request(payload, caller = origin) {
   assert.match((await request(frame({ op: 'translate', texts: [] }))).error, /格式/);
   const ping = await request(frame({ op: 'ping' }));
   if (!ping.ok) assert.match(ping.error, /未找到.*Codex/);
+  if (process.argv.includes('--discover')) {
+    const info = await request(frame({ op: 'discover' }));
+    assert(['chatgpt', 'signedOut', 'missing', 'ready', 'unknown', 'apiKey'].includes(info.codex));
+    assert(Array.isArray(info.models));
+    console.log('Detected', info.codex, info.models.length, 'local models');
+  }
   if (process.argv.includes('--live')) {
     const out = await request(
       frame({
