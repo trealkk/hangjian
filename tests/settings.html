@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Repository settings fixture</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #20252b;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+    }
+    nav {
+      background: #f6f8fa;
+      border-bottom: 1px solid #d0d7de;
+      padding: 16px 5%;
+    }
+    nav a {
+      color: inherit;
+      text-decoration: none;
+    }
+    main {
+      margin: 24px auto;
+      width: 90%;
+      max-width: 920px;
+    }
+    h2 {
+      font-weight: 500;
+      border-bottom: 1px solid #d0d7de;
+      padding-bottom: 7px;
+    }
+    label {
+      font-weight: 600;
+    }
+    button,
+    input {
+      color: inherit;
+      font: inherit;
+      border: 1px solid #d0d7de;
+      background: #f6f8fa;
+      padding: 5px 12px;
+      border-radius: 6px;
+    }
+    input {
+      min-width: 0;
+      max-width: 48%;
+    }
+    .form-checkbox {
+      margin: 18px 0;
+      padding-left: 21px;
+    }
+    .form-checkbox input {
+      margin-left: -21px;
+    }
+    p {
+      margin: 3px 0 10px;
+      color: #545d68;
+      font-size: 13px;
+    }
+    dt {
+      margin-bottom: 5px;
+    }
+    dd {
+      margin-left: 0;
+    }
+  </style>
+  <nav aria-label="Breadcrumbs">
+    <a href="/example"><span>example</span></a> / <a href="/example/reader"><b>reader</b></a>
+  </nav>
+  <main>
+    <h2>General</h2>
+    <form>
+      <dl class="form-group">
+        <dt><label for="repo">Repository name</label></dt>
+        <dd><input id="repo" name="repo" value="reader" /> <button type="button">Rename</button></dd>
+      </dl>
+    </form>
+    <form>
+      <div class="form-checkbox">
+        <input id="opt" type="checkbox" />
+        <label for="opt">Template repository</label>
+        <p class="note">
+          New repositories can use this directory structure. <a href="#docs">Learn more</a>
+        </p>
+      </div>
+    </form>
+    <h2>Default branch</h2>
+    <p id="article">The default branch is used for changes.</p>
+    <h2>Releases</h2>
+    <form>
+      <div class="form-checkbox">
+        <label><input type="checkbox" /> Enable release immutability</label>
+        <p class="note">Published files and tags cannot be changed.</p>
+      </div>
+    </form>
+    <form>
+      <div class="form-group">
+        <h2>Social preview</h2>
+        <p>Choose a cover image for sharing this repository.</p>
+      </div>
+      <textarea hidden>PRIVATE draft</textarea>
+      <input type="hidden" value="PRIVATE token" />
+      <input type="password" hidden value="PRIVATE password" />
+      <output hidden>PRIVATE value</output>
+    </form>
+    <div>
+      <strong>Transfer ownership</strong>
+      <p>Move this repository to another owner.</p>
+    </div>
+  </main>
+</html>

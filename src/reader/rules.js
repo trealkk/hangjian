@@ -11,7 +11,8 @@ const protectedNodes = [
   '[role=searchbox]',
   '[hidden]',
   '[inert]',
-  'form',
+  'output',
+  'datalist',
   'textarea',
   'input',
   'select',
@@ -41,7 +42,12 @@ const protectedNodes = [
   'immersive-translate-target-wrapper',
   '[data-tab-translation-translation-mode]',
 ].join(',');
-const excluded = protectedNodes + ',[aria-hidden=true]';
+// Form text is never article content. Only allowlisted static copy is handled
+// by the browser-only interface translator (including during a Codex session).
+const formScope = 'form,fieldset,[role=form]';
+const fieldNames = 'label,legend';
+const fieldScope = [formScope, fieldNames].join(',');
+const excluded = [protectedNodes, fieldScope, '[aria-hidden=true]'].join(',');
 const heading = 'h1,h2,h3,h4,h5,h6,[role=heading]';
 const bars =
   'nav,[role=navigation],[role=banner],[role=menubar],[role=toolbar],[role=tablist],header:not(main header,article header,section header,[role=main] header)';
@@ -62,7 +68,12 @@ const cardTitle =
   '[data-component="headline" i],[data-slot=title],.card-title,.card__title,[itemprop=headline]';
 const cardCategory =
   '.card-category,.card__category,[data-slot=category],[data-component="caption" i] > [class*="metapart" i]';
-const targets = primaryTargets + ',' + cardCategory;
+const helperText =
+  '.form-text,.form-description,.help-block,[role=note],p.note,.form-group p,.form-checkbox p';
+const fieldBadge = '.form-checkbox > .Label';
+const formTargets = [fieldNames, helperText, fieldBadge, ':is(' + formScope + ') p'].join(',');
+const settingTitle = 'strong:has(+ p)';
+const targets = [primaryTargets, cardCategory, formTargets, settingTitle].join(',');
 // Navigation and transient UI are never part of the article snapshot, even within <main>.
 const skip = [excluded, regions, controls].join(',');
 const strong = heading + ',p,figcaption,dt,dd,blockquote,li,td,th,summary,[data-testid=tweetText]';
@@ -178,6 +189,7 @@ const labels = new Map(
     edit: '编辑',
     cancel: '取消',
     save: '保存',
+    rename: '重命名',
     delete: '删除',
     details: '详情',
     contents: '目录',
@@ -195,6 +207,34 @@ const labels = new Map(
     前へ: '上一页',
   }),
 );
+const isGitHub = location.hostname === 'github.com';
+if (isGitHub)
+  for (const [k, v] of Object.entries({
+    general: '常规',
+    access: '访问权限',
+    moderation: '内容管理',
+    issues: '议题',
+    'pull requests': '拉取请求',
+    actions: '自动化',
+    insights: '统计分析',
+    copilot: 'Copilot',
+    'repository name': '仓库名称',
+    'template repository': '模板仓库',
+    'default message': '默认提交信息',
+    preview: '预览',
+    'default branch': '默认分支',
+    releases: '发布版本',
+    'enable release immutability': '禁止修改已发布的版本',
+    'social preview': '社交分享预览',
+    'danger zone': '高风险操作',
+    'change repository visibility': '更改仓库可见性',
+    'change visibility': '更改可见性',
+    'transfer ownership': '转移所有权',
+    'archive this repository': '归档此仓库',
+    'delete this repository': '删除此仓库',
+    wikis: '维基文档',
+  }))
+    labels.set(k, v);
 const isAnthropic = /^(?:www\.)?anthropic\.com$/i.test(location.hostname);
 if (isAnthropic)
   for (const [k, v] of Object.entries({
@@ -266,6 +306,12 @@ export {
   marker,
   own,
   protectedNodes,
+  fieldScope,
+  fieldBadge,
+  settingTitle,
+  fieldNames,
+  helperText,
+  isGitHub,
   heading,
   bars,
   panels,

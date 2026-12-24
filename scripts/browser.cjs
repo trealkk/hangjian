@@ -104,6 +104,9 @@ async function run() {
     const origin = 'https://fixture.invalid';
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
+      // Use an intercepted origin to exercise the actual repository breadcrumb rules offline.
+      if (url.href === 'https://github.com/example/reader/settings')
+        return route.fulfill({ path: 'tests/settings.html', contentType: 'text/html;charset=utf-8' });
       if (url.origin !== origin) return route.abort();
       if (url.pathname === '/player')
         return route.fulfill({ path: 'tests/player.html', contentType: 'text/html;charset=utf-8' });
@@ -251,6 +254,138 @@ async function run() {
     await page.locator('[data-hangjian-zh]').filter({ hasText: 'readFile(x)' }).waitFor();
     assert(!(await page.evaluate(() => window.fixture.calls.some((t) => t.includes('readFile')))));
     await page.evaluate(() => window.fixture.send({ hj: 'stop' }));
+    console.log('Checking repository settings and input isolation');
+    await page.goto('https://github.com/example/reader/settings');
+    await page.addScriptTag({ path: path.join(root, 'reader.js') });
+    const settings = page.locator('main');
+    const baseline = await settings.innerHTML();
+    const originalHelp = await page
+      .locator('p.note')
+      .first()
+      .evaluate((p) => p.firstChild.data);
+    await page.locator('#repo').fill('PRIVATE edited repository');
+    await page.evaluate(() => window.fixture.send({ hj: 'local' }));
+    await page.waitForSelector('#article [data-hangjian-zh]');
+    const ui = ' [data-hangjian-zh=ui]';
+    await page.waitForFunction(() => document.querySelectorAll('form [data-hangjian-zh=ui]').length === 8);
+    const controls = await page
+      .locator('form label,form button,form h2,form p')
+      .evaluateAll((els) => els.map((e) => e.querySelectorAll(':scope > [data-hangjian-zh=ui]').length));
+    assert.deepEqual(controls, Array(8).fill(1));
+    assert.equal(await page.locator('nav [data-hangjian-zh], p.note a [data-hangjian-zh]').count(), 0);
+    assert.equal(await page.locator('strong [data-hangjian-zh]').count(), 1);
+    assert.equal(await page.locator('label[for=repo]' + ui).textContent(), '仓库名称');
+    await page.locator('label[for=opt]').click();
+    assert(await page.isChecked('#opt'));
+    assert.equal(await page.inputValue('#repo'), 'PRIVATE edited repository');
+    assert(
+      !(await page.evaluate(() => window.fixture.calls.some((s) => /PRIVATE|^example$|^reader$/.test(s)))),
+    );
+    if (process.env.HJ_CAPTURE)
+      await page.screenshot({
+        path: process.env.HJ_CAPTURE + '/settings.png',
+        fullPage: true,
+        caret: 'initial',
+      });
+    await page.evaluate(() => {
+      document.querySelector('p.note').firstChild.data = 'Updated help for the new setting. ';
+    });
+    await page
+      .locator('p.note' + ui)
+      .filter({ hasText: 'Updated help' })
+      .waitFor();
+    await page.evaluate(() => {
+      document.querySelector('p.note a').firstChild.data = 'Updated link';
+      const form = document.createElement('form');
+      form.id = 'additional';
+      form.innerHTML = `<p>Close linked issues after merging.</p>
+        <div class="Box"><div class="form-checkbox"><label>Auto-close issues</label><span class="Label">Preview</span></div></div>
+        <details><summary><span>Default message</span></summary></details>
+        <details><summary>PRIVATE selection</summary></details>`;
+      document.querySelector('main').prepend(form);
+    });
+    await page
+      .locator('p.note' + ui)
+      .filter({ hasText: 'Updated link' })
+      .waitFor();
+    await page.waitForFunction(
+      () => document.querySelectorAll('#additional [data-hangjian-zh]').length === 4,
+    );
+    assert.equal(await page.locator('#additional summary' + ui).textContent(), '默认提交信息');
+    assert.equal(await page.locator('#additional .Label' + ui).textContent(), '预览');
+    assert(!(await page.evaluate(() => window.fixture.calls.some((s) => s.includes('PRIVATE')))));
+    await page.evaluate(() => {
+      document.getElementById('additional').remove();
+      document.querySelector('p.note a').firstChild.data = 'Learn more';
+    });
+    await page.setViewportSize({ width: 360, height: 720 });
+    await page.waitForSelector('label[for=repo]' + ui);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.evaluate((original) => {
+      document.querySelector('p.note').firstChild.data = original;
+    }, originalHelp);
+    await page.evaluate(() => window.fixture.send({ hj: 'stop' }));
+    assert.equal(await settings.innerHTML(), baseline);
+    assert(await page.isChecked('#opt'));
+    assert.equal(await page.inputValue('#repo'), 'PRIVATE edited repository');
+    await page.setViewportSize({ width: 1000, height: 730 });
+    console.log('Checking recycled sidebar rows');
+    await page.goto(origin + '/article');
+    const nav = page.locator('nav');
+    const titles = ['Patterns', 'Components', 'Inputs', 'Technologies', 'Camera Control'];
+    const translations = ['模式', '组件', '输入', '技术', '相机控制'];
+    await page.evaluate(
+      ({ titles, translations }) => {
+        window.fixture.database.hjTerms = titles.map((s, i) => s + ' => ' + translations[i]).join('\n');
+        const sidebar = document.createElement('nav');
+        sidebar.style.cssText = 'font:14px/20px monospace; width:clamp(16ch, 100vw - 900px, 32ch)';
+        for (const title of titles) {
+          const row = document.createElement('div');
+          row.className = 'vue-recycle-scroller__item-view';
+          row.innerHTML = '<a href="#" style="display:block"><p style="margin:0"></p></a>';
+          row.querySelector('p').textContent = title;
+          sidebar.append(row);
+        }
+        document.body.prepend(sidebar);
+        const height = sidebar.offsetHeight;
+        window.fixture.heights = [height];
+        new window.ResizeObserver(() => {
+          if (sidebar.offsetHeight !== height) window.fixture.heights.push(sidebar.offsetHeight);
+        }).observe(sidebar);
+      },
+      { titles, translations },
+    );
+    const navBefore = await nav.innerHTML();
+    const inlineLabels = nav.locator('a' + ui);
+    await page.addScriptTag({ url: origin + '/reader.js' });
+    await page.evaluate(() => window.fixture.send({ hj: 'local' }));
+    await page.waitForSelector('nav a[title*="相机控制"]');
+    assert.deepEqual(await inlineLabels.allTextContents(), translations.slice(0, 4));
+    // Reuse the same links and text nodes, just as a virtual list does while scrolling.
+    const swap = () =>
+      nav.evaluate(async (sidebar) => {
+        const first = sidebar.querySelector('p').firstChild;
+        const last = sidebar.querySelector('div:last-child p').firstChild;
+        [first.data, last.data] = [last.data, first.data];
+        // Let mutation observers run, before the next animation frame.
+        await Promise.resolve();
+        return !!sidebar.querySelector('a[title],div:first-child span,div:last-child span');
+      });
+    assert.equal(await swap(), false);
+    await page.waitForSelector('nav div:first-child a[title*="相机控制"]');
+    assert.deepEqual(await inlineLabels.allTextContents(), ['组件', '输入', '技术', '模式']);
+    assert.equal(await nav.locator('[title]').count(), 1);
+    assert.equal(await swap(), false);
+    await page.waitForSelector('nav div:last-child a[title*="相机控制"]');
+    await page.setViewportSize({ width: 1200, height: 730 });
+    await inlineLabels.last().filter({ hasText: '相机控制' }).waitFor();
+    assert.deepEqual(await inlineLabels.allTextContents(), translations);
+    await page.setViewportSize({ width: 1000, height: 730 });
+    await page.waitForSelector('nav div:last-child a[title*="相机控制"]');
+    assert.equal(await page.evaluate(() => window.fixture.heights.length), 1);
+    assert.deepEqual(await inlineLabels.allTextContents(), translations.slice(0, 4));
+    await page.evaluate(() => window.fixture.send({ hj: 'stop' }));
+    assert.equal(await nav.innerHTML(), navBefore);
     console.log('Checking player');
     await page.goto(origin + '/player');
     await page.addScriptTag({ url: origin + '/video.js' });

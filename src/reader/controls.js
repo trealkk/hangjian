@@ -5,6 +5,12 @@ import {
   regions,
   labels,
   protectedNodes,
+  fieldNames,
+  fieldScope,
+  fieldBadge,
+  settingTitle,
+  helperText,
+  isGitHub,
   primaryTargets,
   cardTitle,
   cardCategory,
@@ -20,6 +26,55 @@ import {
 import { frame, set } from './dom.js';
 import { translateWith } from '../shared/glossary.js';
 import { createTranslator, remember } from '../shared/translation.js';
+
+const transient =
+  '[role=alert],[role=status],[aria-live]:not([aria-live=off]),[role=combobox],[role=listbox]';
+const fieldActions = 'button:not([role]),[role=button],a.btn';
+const fieldExclusions = 'button,[role=button],form,[contenteditable],label,legend,' + transient;
+// These lists measure and recycle their rows. A wrap can cause a re-render
+// even when the control itself has no scroll overflow.
+const recycledRow = [
+  '.vue-recycle-scroller__item-view',
+  '.ReactVirtualized__Grid__innerScrollContainer > *',
+  '.cdk-virtual-scroll-content-wrapper > *',
+  '[data-virtuoso-scroller] [data-item-index]',
+].join(',');
+// A form only exposes named interface elements, not arbitrary text or values.
+function fieldKind(el) {
+  const scope = el.closest(fieldScope);
+  if (!scope) return null;
+  if (el.closest(transient)) return 'skip';
+  if (el.matches(fieldNames)) return 'name';
+  if (scope.matches(fieldNames)) return 'skip';
+  if (el.matches(fieldBadge) || el.matches('summary')) return 'dictionary';
+  if (el.matches(heading) || el.matches(settingTitle)) return 'title';
+  if (el.matches(fieldActions)) return 'action';
+  if (el.parentElement?.closest(helperText)) return 'skip';
+  if (el.matches(helperText)) return 'help';
+  if (el.matches('p')) {
+    // Standard aria-describedby references can name several separate hints.
+    if (
+      el.id &&
+      [...scope.querySelectorAll('[aria-describedby]')].some((control) =>
+        control.getAttribute('aria-describedby').split(/\s+/).includes(el.id),
+      )
+    )
+      return 'help';
+    if (
+      isGitHub &&
+      (el.closest('form.repository-merge-features,.avatar-upload-container') ||
+        el.matches('form > p:has(+ .Box label)'))
+    )
+      return 'help';
+  }
+  return 'skip';
+}
+
+function repositoryIdentifier(el, text) {
+  if (!isGitHub || !el.matches('a[href]') || !el.closest('nav[aria-label="Breadcrumbs" i]')) return false;
+  const path = el.getAttribute('href').split(/[?#]/)[0].replace(/\/$/, '');
+  return path.endsWith('/' + text) && /^\/[^/]+(?:\/[^/]+)?$/.test(path);
+}
 // Interface translations stay local, including when the article switches to Codex.
 // Keep the original text node and event target in place. Only add a sibling or a title.
 export function watchControls(localCache, protect) {
@@ -32,6 +87,7 @@ export function watchControls(localCache, protect) {
     controller = new AbortController();
   const { signal } = controller;
   let scheduled = false,
+    refit = false,
     running = false;
   const iconName = (el) => el.getAttribute('aria-label') || el.getAttribute('title') || '';
   const twinHeading = (el) =>
@@ -39,11 +95,14 @@ export function watchControls(localCache, protect) {
     el.children.length === 2 &&
     el.firstElementChild.matches('div[aria-hidden=true]') &&
     el.lastElementChild.matches('.sr-only,.visually-hidden,[class*="screen-reader-text"]');
-  const eligible = (el) =>
-    el.matches(controls) ||
-    el.closest(regions) ||
-    twinHeading(el) ||
-    (el.matches('button,a,[role=button],[role=link]') && labels.has(iconName(el).toLowerCase()));
+  const eligible = (el, field = fieldKind(el)) =>
+    field
+      ? field !== 'skip'
+      : el.matches(controls) ||
+        el.matches(settingTitle) ||
+        el.closest(regions) ||
+        twinHeading(el) ||
+        (el.matches('button,a,[role=button],[role=link]') && labels.has(iconName(el).toLowerCase()));
   // Some sites paint a duplicate header over dark sections. Its visible controls are
   // removed from the accessibility tree. Only allow dictionary entries on this copy.
   function mirrorRoot(el) {
@@ -54,13 +113,16 @@ export function watchControls(localCache, protect) {
   }
   function label(el) {
     const mirror = mirrorRoot(el);
+    const field = fieldKind(el);
     if (
       !el.isConnected ||
       mirror === false ||
       el.closest(protectedNodes) ||
       el.isContentEditable ||
-      !eligible(el) ||
-      el.querySelector(primaryTargets + ',input,textarea,select,form,[contenteditable]') ||
+      !eligible(el, field) ||
+      (field
+        ? el.querySelector(fieldExclusions + (field === 'name' ? '' : ',input,textarea,select'))
+        : el.querySelector(primaryTargets + ',input,textarea,select,form,[contenteditable]')) ||
       !el.checkVisibility({ visibilityProperty: true }) ||
       !el.getClientRects().length
     )
@@ -77,7 +139,7 @@ export function watchControls(localCache, protect) {
     }
     // A single link can wrap a category, date, thumbnail and headline. Translate
     // the headline separately and never concatenate the card's metadata with it.
-    const headline = el.querySelector(cardTitle);
+    const headline = !field && el.querySelector(cardTitle);
     const walker = document.createTreeWalker(headline || el, NodeFilter.SHOW_TEXT);
     let text = '',
       node,
@@ -85,9 +147,10 @@ export function watchControls(localCache, protect) {
     while ((node = walker.nextNode())) {
       const p = node.parentElement;
       if (
-        !node.nodeValue.trim() ||
         p.closest('[aria-hidden=true]') !== mirror ||
-        p.closest(protectedNodes + ',time,[role=status],[role=img],.badge,.material-icons')
+        p.closest(protectedNodes + ',time,[role=status],[role=img],.badge,.material-icons') ||
+        (field && p.closest(transient)) ||
+        !node.nodeValue.trim()
       )
         continue;
       if (p !== el && p.closest(cardCategory + ',.card-meta,.card__meta,[data-slot=metadata]')) continue;
@@ -97,23 +160,28 @@ export function watchControls(localCache, protect) {
       last = node;
     }
     text = norm(text);
+    if (repositoryIdentifier(el, text)) return;
     if (!text) {
+      if (field) return;
       const old = active.get(el);
       text = norm(
         el.getAttribute('aria-label') || (old?.hint ? old.originalTitle : el.getAttribute('title')) || '',
       );
       // Never treat the accessible description of a picture or a user name as a caption.
       if (!labels.has(text.toLowerCase())) return;
-    } else if (!el.matches(controls) && !el.closest(regions)) return;
+    } else if (!field && !el.matches(controls) && !el.matches(settingTitle) && !el.closest(regions)) return;
+    const help = field === 'help';
     if (
-      text.length > (headline ? 220 : 96) ||
+      text.length > (help ? 1200 : headline ? 220 : field ? 200 : 96) ||
       (/[\u3400-\u9fff]/.test(text) && !/[\u3041-\u30fa]/.test(text))
     )
       return;
     const known = protect(text)?.fixed || labels.get(text.toLowerCase()),
       lang = source(text);
-    if (!known && (mirror || el.matches(cardCategory) || !lang)) return;
-    return { el, text, last, lang, known, headline: !!headline };
+    if (!known && (mirror || field === 'dictionary' || el.matches(cardCategory) || !lang)) return;
+    // Keep the translation outside nested links and the original click target intact.
+    if (field && last && field !== 'action') while (last.parentElement !== el) last = last.parentElement;
+    return { el, text, last, lang, known, headline: !!headline || help };
   }
   function releasePadding(item) {
     if (!item.padding) return;
@@ -166,7 +234,8 @@ export function watchControls(localCache, protect) {
       'white-space': zh.length <= 12 ? 'nowrap' : 'normal',
       'word-break': 'normal',
       'text-transform': 'none',
-      'line-height': 'inherit',
+      // Leave room for differences between the two fonts' baselines.
+      'line-height': item.row ? '1' : 'inherit',
       'pointer-events': 'none',
       'user-select': 'none',
       opacity: '.84',
@@ -198,8 +267,9 @@ export function watchControls(localCache, protect) {
     }
     return chain;
   }
-  function clipped({ host, chain }, boxes) {
+  function clipped({ host, chain, row, rowHeight, el, linkHeight }, boxes) {
     if (!host?.isConnected || !host.getClientRects().length) return false;
+    if (row && (row.offsetHeight !== rowHeight || el.offsetHeight > linkHeight)) return true;
     // A fixed-height pill may already report overflow from its original padding.
     // Only fall back to a tooltip if our label introduced additional clipping.
     const left = chain.length > 1 ? chain[0].getBoundingClientRect().left : undefined;
@@ -232,8 +302,15 @@ export function watchControls(localCache, protect) {
         const css = getComputedStyle(item.last.parentElement);
         item.gap = css.display.includes('flex') ? parseFloat(css.columnGap) || 0 : 0;
         item.chain = limits(item, boxes);
+        item.row = item.el.closest(recycledRow);
+        if (item.row) {
+          item.rowHeight = item.row.offsetHeight;
+          item.linkHeight = item.el.offsetHeight;
+          item.lastValue = item.last.nodeValue;
+        }
         if (
           item.bar &&
+          !item.row &&
           item.last.parentElement === item.el &&
           parseFloat(css.paddingInlineStart) >= 12 &&
           parseFloat(css.paddingInlineEnd) >= 10 &&
@@ -298,7 +375,13 @@ export function watchControls(localCache, protect) {
       if (!visible.has(el)) continue;
       const p = label(el),
         prev = active.get(el);
-      if (prev && prev.text === p?.text && prev.last === p.last && (prev.hint || prev.host?.isConnected))
+      if (
+        !refit &&
+        prev &&
+        prev.text === p?.text &&
+        prev.last === p.last &&
+        (prev.hint || prev.host?.isConnected)
+      )
         continue;
       undo(el);
       if (!p) continue;
@@ -307,6 +390,7 @@ export function watchControls(localCache, protect) {
       else if (!localCache.has(p.text)) queued.set(el, p);
     }
     dirty.clear();
+    refit = false;
     renderLabels(rows);
     if (queued.size) translateRemaining();
   }
@@ -385,7 +469,17 @@ export function watchControls(localCache, protect) {
       }
       if (changed) {
         const parent = el.closest(targets);
+        // A recycled link can already point to a different article before
+        // the next frame. Drop its previous translation, even off-screen.
+        const prev = active.get(parent);
+        if (prev?.row && (!parent.contains(prev.last) || prev.last.nodeValue !== prev.lastValue))
+          undo(parent);
         if (parent) watch(parent);
+        // A nested link may change without replacing its enclosing help text.
+        if (parent && !watched.has(parent) && parent.closest(fieldScope)) {
+          const outer = parent.parentElement?.closest(targets);
+          if (outer && watched.has(outer)) request(outer);
+        }
       }
     }
     for (const root of roots) discover(root);
@@ -410,10 +504,9 @@ export function watchControls(localCache, protect) {
   addEventListener(
     'resize',
     () => {
-      for (const el of visible) {
-        if (active.get(el)?.last) undo(el);
-        request(el);
-      }
+      // Remove and redraw in the same frame, never between paints.
+      refit = true;
+      for (const el of visible) request(el);
     },
     { signal },
   );

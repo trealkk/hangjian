@@ -212,8 +212,45 @@ const texts = (s) => Array.from(document.querySelectorAll(s + ' ' + ui), (n) => 
   resize();
   await tick();
   assert.deepEqual(texts('nav'), expectNav);
+  const form = document.createElement('form');
+  form.id = 'privacy';
+  form.innerHTML = `<fieldset><legend>Email preferences</legend>
+    <label><input type="checkbox" value="PRIVATE token" /> Allow notifications</label>
+    <label>Delivery time<select><option>PRIVATE selection</option></select></label>
+    <label>Extra comments<textarea>PRIVATE response</textarea></label>
+    <input aria-describedby="help other" value="PRIVATE name">
+    <p id="help">Choose when to receive notifications for this account. <a href="/docs">Learn more</a></p>
+    <p class="note">This is a longer explanation for testing a setting that previously exceeded the navigation label length limit.</p>
+    <button type="submit">Save</button>
+    <p>PRIVATE unmarked paragraph</p>
+    <p class="note" role="alert">PRIVATE error</p>
+    <p class="note" hidden>PRIVATE hidden</p>
+    <p class="note" translate="no">PRIVATE ignored</p>
+    <textarea>PRIVATE draft</textarea><output>PRIVATE result</output>
+    <div role="textbox"><label>PRIVATE draft</label></div>
+    <div contenteditable><p class="note">PRIVATE editable</p></div>
+    </fieldset>`;
+  find('main').append(form);
+  emit(find('main'), 'childList', [form]);
+  await tick();
+  assert.deepEqual(texts('#privacy'), [
+    '本地 Email preferences',
+    '本地 Allow notifications',
+    '本地 Delivery time',
+    '本地 Extra comments',
+    '本地 Choose when to receive notifications for this account. Learn more',
+    '本地 This is a longer explanation for testing a setting that previously exceeded the navigation label length limit.',
+    '保存',
+  ]);
+  assert.equal(find('#help a').textContent, 'Learn more');
+  assert(!calls.some((s) => /private/i.test(s)));
   msg('codex');
   await tick();
+  assert.equal(texts('#privacy').length, 7);
+  assert(!sent.some((t) => /preferences|notifications|longer explanation|Save|PRIVATE/i.test(t)));
+  form.remove();
+  emit(find('main'), 'childList', [], [form]);
+  assert.equal(form.querySelector(ui), null);
   assert.deepEqual(texts('nav'), expectNav);
   assert.equal(sent.length, 4, JSON.stringify(sent));
   assert(
