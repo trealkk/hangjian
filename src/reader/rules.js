@@ -1,5 +1,5 @@
 const marker = '[data-hangjian-zh]',
-  own = marker + ',[data-hangjian-toast]';
+  own = marker + ',[data-hangjian-toast],[data-hangjian-selection]';
 const protectedNodes = [
   own,
   '[data-hj-video]',

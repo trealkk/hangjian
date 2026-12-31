@@ -97,10 +97,11 @@ chrome.runtime.onMessage.addListener((msg, s, reply) => {
   return true;
 });
 chrome.commands.onCommand.addListener(async (command, tab) => {
-  if (command !== 'toggle-local' || !tab?.id) return;
+  if (!['toggle-local', 'translate-selection'].includes(command) || !tab?.id) return;
   try {
     await ensureContent(tab.id, 'reader');
-    await chrome.tabs.sendMessage(tab.id, { hj: 'toggle' }, { frameId: 0 });
+    const hj = command === 'translate-selection' ? 'selection' : 'toggle';
+    await chrome.tabs.sendMessage(tab.id, { hj }, { frameId: 0 });
   } catch {
     badge(tab.id, '!', '此页无法翻译，请打开普通网页。');
   }

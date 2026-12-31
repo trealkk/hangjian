@@ -10,6 +10,7 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
   const { painted, drop, flush, enqueue } = view;
   const { signal } = job.controller;
   const queue = new Set(),
+    dirty = new Map(),
     priority = new Set(),
     blocked = new Set(),
     waiting = new Map(),
@@ -104,7 +105,20 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
         if (blocked.has(lang)) throw Error('blocked');
         const tr = await engine(lang);
         signal.throwIfAborted();
-        return tr.translate(value, { signal });
+        // Retry a transient engine failure once. Never repeat a model request or start
+        // a second language-pack download, and skip text that has already changed.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            const result = await tr.translate(value, { signal });
+            if (!result?.trim()) throw Error('空译文');
+            return result;
+          } catch (err) {
+            if (attempt || signal.aborted || needsGesture(err) || !el.isConnected || dirty.has(el))
+              throw err;
+            await yieldUI();
+            signal.throwIfAborted();
+          }
+        }
       };
       try {
         const zh = await translateWith(protect, part, run, literals);
@@ -121,7 +135,10 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
     // Keep context for a generative model; Chrome can reuse individual edited sentences.
     if (job.model && !modelFailed) return sentence(text);
     const result = [];
-    for (const part of localSegments(text, literals)) result.push(await sentence(part));
+    for (const part of localSegments(text, literals)) {
+      if (signal.aborted || !el.isConnected || dirty.has(el)) return;
+      result.push(await sentence(part));
+    }
     return result.join('');
   }
   async function pump() {
@@ -139,6 +156,7 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
         since = Date.now();
         if (signal.aborted) return;
       }
+      if (dirty.has(el)) continue;
       const p = read(el);
       if (!p) continue;
       const old = painted.get(el);
@@ -147,7 +165,7 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
       try {
         const zh = await localPart(p);
         if (signal.aborted) return;
-        enqueue(job, p, zh, 'local');
+        if (zh && !dirty.has(el)) enqueue(job, p, zh, 'local');
       } catch {
         if (signal.aborted) return;
         if (blocked.has(p.lang)) {
@@ -168,8 +186,7 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
   async function observe() {
     if (!job.model && (!window.isSecureContext || !('Translator' in globalThis)))
       return problem(job, '此页无法使用 Chrome 翻译，请检查 HTTPS 和翻译引擎');
-    const monitored = new Set(),
-      dirty = new Set();
+    const monitored = new Set();
 
     io = new IntersectionObserver(
       (entries) => {
@@ -199,6 +216,7 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
     };
     function forget(el) {
       monitored.delete(el);
+      dirty.delete(el);
       for (const set of waiting.values()) set.delete(el);
       queue.delete(el);
       priority.delete(el);
@@ -210,24 +228,45 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
       for (let el = node; el && el !== document.body; el = el.parentElement)
         if (monitored.has(el)) return el;
     }
+    // Coalesce a burst per paragraph. A streaming paragraph cannot delay a new
+    // paragraph beside it. Bound the wait even if the stream never pauses.
+    function mark(node) {
+      const now = Date.now();
+      const since = dirty.get(node)?.since ?? now;
+      dirty.set(node, { since, due: Math.min(since + 900, now + 140) });
+    }
+    function schedule(delay) {
+      if (!timer && !signal.aborted) timer = setTimeout(patch, delay);
+    }
     async function patch() {
       timer = null;
       if (signal.aborted) return;
-      const todo = [...dirty].filter((node) => {
-        for (let p = node.parentElement; p; p = p.parentElement) if (dirty.has(p)) return false;
-        return true;
-      });
-      dirty.clear();
-      for (const node of todo) {
+      const now = Date.now(),
+        ready = new Set();
+      let next = Infinity;
+      for (const [node, { due }] of dirty) {
+        if (due > now) {
+          next = Math.min(next, due);
+          continue;
+        }
+        dirty.delete(node);
+        ready.add(node);
+      }
+      if (next !== Infinity) schedule(next - now);
+      for (const node of ready) {
         if (signal.aborted) return;
-        if (!node.isConnected) continue;
+        if (!node.isConnected || dirty.has(node)) continue;
         const el = parentUnit(node);
         if (el) {
           const old = painted.get(el);
           if (old?.host.isConnected && original(el) === old.text) continue;
           forget(el);
           await scan(job, el, watch);
-        } else await scan(job, node, watch);
+        } else {
+          let ancestor = node.parentElement;
+          while (ancestor && !ready.has(ancestor)) ancestor = ancestor.parentElement;
+          if (!ancestor) await scan(job, node, watch);
+        }
       }
       if (!signal.aborted) update();
     }
@@ -243,7 +282,7 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
         )
           continue;
         if (r.type === 'characterData') {
-          if (relevant(t)) dirty.add(parentUnit(t) || t);
+          if (relevant(t)) mark(parentUnit(t) || t);
           continue;
         }
         let changed = false,
@@ -260,14 +299,14 @@ export async function doLocal(job, { update, problem, view, cache, tell, protect
         if (!relevant(t) && !scopes.some((root) => t.contains(root))) continue;
         for (const n of r.addedNodes) {
           if (n.nodeType === 1 && !n.matches(skip)) {
-            if (relevant(n)) dirty.add(parentUnit(t) || n);
-            else for (const root of scopes) if (n.contains(root)) dirty.add(root);
+            if (relevant(n)) mark(parentUnit(t) || n);
+            else for (const root of scopes) if (n.contains(root)) mark(root);
             changed = true;
-          } else if (n.nodeType === 3 && n.nodeValue.trim()) dirty.add(parentUnit(t) || t);
+          } else if (n.nodeType === 3 && n.nodeValue.trim()) mark(parentUnit(t) || t);
         }
-        if (removed && !changed && monitored.has(t)) dirty.add(t);
+        if (removed && !changed && monitored.has(t)) mark(t);
       }
-      if (dirty.size && !timer) timer = setTimeout(patch, 110);
+      if (dirty.size) schedule(140);
     });
     obs.observe(document.body, { subtree: true, childList: true, characterData: true });
     for (const root of scopes) await scan(job, root, watch);

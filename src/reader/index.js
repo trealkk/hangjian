@@ -1,6 +1,7 @@
 import { glossary } from '../shared/glossary.js';
 import { createLayout } from './layout.js';
 import { createToast } from './toast.js';
+import { createSelection } from './selection.js';
 import { watchControls } from './controls.js';
 import { doLocal } from './local.js';
 import { doCloud } from './cloud.js';
@@ -34,6 +35,10 @@ function mountReader() {
     problem,
   };
   const { switchStyle } = view;
+  const selection = createSelection(services, async () => {
+    await prefs;
+    return protect;
+  });
   const fresh = () => ({ mode: 'off', busy: false, count: 0, more: false, notice: '', error: '' });
   let state = fresh();
   function snapshot() {
@@ -75,6 +80,7 @@ function mountReader() {
   }
   function stop() {
     sequence++;
+    selection.close();
     cancelJob();
     interfaceReader?.stop();
     interfaceReader = null;
@@ -120,6 +126,7 @@ function mountReader() {
     .catch(() => {});
   chrome.storage.onChanged?.addListener((changes, area) => {
     if (area === 'local' && changes.hjTerms) {
+      selection.close();
       protect = glossary(changes.hjTerms.newValue);
       Object.values(cache).forEach((map) => map.clear());
       if (current) {
@@ -149,6 +156,11 @@ function mountReader() {
   });
   chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (sender.id !== chrome.runtime.id || sender.tab || !msg.hj) return;
+    if (msg.hj === 'selection') {
+      selection.show();
+      respond({ ok: true });
+      return;
+    }
     if (msg.hj !== 'status') activated = true;
     if (msg.hj === 'toggle') {
       if (current) stop();

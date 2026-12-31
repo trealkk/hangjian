@@ -80,6 +80,9 @@ function event() {
   await chrome.commands.onCommand.emit('toggle-local', { id: 1 });
   assert.deepEqual(injected, ['reader.js']);
   assert.deepEqual(messages, ['status', 'status', 'toggle'], 'confirm injection before toggling once');
+  await chrome.commands.onCommand.emit('translate-selection', { id: 1 });
+  assert.deepEqual(messages.slice(3), ['status', 'selection']);
+  assert.deepEqual(injected, ['reader.js']);
   for (const script of scripts.values())
     for (const file of script.js) assert(fs.existsSync('dist/extension/' + file));
   console.log(

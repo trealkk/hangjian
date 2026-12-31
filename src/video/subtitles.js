@@ -8,6 +8,12 @@ import {
 } from '../shared/translation.js';
 import { translateWith } from '../shared/glossary.js';
 export function createScheduler(live) {
+  function store(s, map, text, result) {
+    const evicted = remember(map, text, result);
+    s.transcript?.change(text);
+    if (evicted) s.transcript?.change(evicted);
+    s.revision++;
+  }
   function warn(s, msg) {
     if (!live(s) || s.warning === msg) return;
     s.warning = msg;
@@ -18,8 +24,7 @@ export function createScheduler(live) {
     const lang = language(text);
     const plan = s.protect(text);
     if (plan?.fixed) {
-      remember(s.fast, text, plan.fixed);
-      s.revision++;
+      store(s, s.fast, text, plan.fixed);
       if (text === s.current) s.view.paint();
       s.transcript?.update();
       return;
@@ -56,8 +61,7 @@ export function createScheduler(live) {
       const run = (t) => tr.translate(t, { signal });
       const value = await (plan ? plan.translate(run) : run(text));
       if (!live(s) || signal.aborted) return;
-      remember(s.fast, text, value);
-      s.revision++;
+      store(s, s.fast, text, value);
       if (s.current === text) s.view.paint();
       s.transcript?.update();
     } catch (e) {
@@ -122,7 +126,7 @@ export function createScheduler(live) {
       prepared.set(text, plan);
       const literal = plan?.fixed;
       if (!literal) return true;
-      remember(s.refined, text, literal);
+      store(s, s.refined, text, literal);
       return false;
     });
     if (!texts.length) return;
@@ -149,7 +153,7 @@ export function createScheduler(live) {
         texts.forEach((t, i) => {
           const plan = plans[i];
           const value = plan ? plan.fixed || plan.restore(translations[i]) : translations[i];
-          if (value) remember(s.refined, t, value);
+          if (value) store(s, s.refined, t, value);
           // Leave Chrome's result in place if the model lost a protected term.
           // Never resubmit the same broken line on every timeupdate.
           else s.rejected.add(t);
@@ -159,10 +163,9 @@ export function createScheduler(live) {
           translateLocal(s.model, t, controller.signal),
         );
         if (!live(s) || seq !== s.seq) return;
-        remember(s.refined, texts[0], res);
+        store(s, s.refined, texts[0], res);
       }
       if (seq === s.seq) {
-        s.revision++;
         s.view.paint();
         s.transcript?.update();
       }

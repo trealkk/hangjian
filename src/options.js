@@ -166,7 +166,11 @@ async function init() {
   initTerms(p.hjTerms, saved);
   bindFields();
   render();
-  const shortcut = (await chrome.commands.getAll()).find((cmd) => cmd.name === 'toggle-local')?.shortcut;
+  const shortcuts = await chrome.commands.getAll();
+  const shortcut = shortcuts.find((cmd) => cmd.name === 'toggle-local')?.shortcut;
+  const pick = shortcuts.find((cmd) => cmd.name === 'translate-selection')?.shortcut;
+  el('pickHint').hidden = !pick;
+  if (pick) el('pickKey').textContent = pick;
   el('keyHint').hidden = !shortcut;
   if (shortcut) el('key').textContent = shortcut;
   chrome.storage.onChanged.addListener((ch, area) => {

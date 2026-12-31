@@ -49,7 +49,12 @@ function chromeFixture(version) {
           return [{ result: window.fixture.probe }];
         },
       },
-      commands: { getAll: async () => [{ name: 'toggle-local', shortcut: '⌥ ⇧ Y' }] },
+      commands: {
+        getAll: async () => [
+          { name: 'toggle-local', shortcut: '⌥ ⇧ Y' },
+          { name: 'translate-selection', shortcut: '⌥ ⇧ X' },
+        ],
+      },
       permissions: { contains: async () => false },
       tabs: {
         connect: () => ({ onMessage: stub, onDisconnect: stub }),
@@ -79,6 +84,14 @@ function chromeFixture(version) {
       create: async () => ({
         translate: async (text) => {
           window.fixture.calls.push(text);
+          if (window.fixture.failOnce === text) {
+            window.fixture.failOnce = null;
+            throw Error('Transient failure');
+          }
+          if (window.fixture.slow === text)
+            await new Promise((resolve) => {
+              window.fixture.resume = resolve;
+            });
           return '译文 ' + text;
         },
         destroy() {},
@@ -88,7 +101,12 @@ function chromeFixture(version) {
   window.fixture = { send, database, calls: [] };
   const original = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (opts) {
-    return original.call(this, this.dataset.hjVideo === 'transcript' ? { mode: 'open' } : opts);
+    return original.call(
+      this,
+      this.dataset.hjVideo === 'transcript' || this.hasAttribute('data-hangjian-selection')
+        ? { mode: 'open' }
+        : opts,
+    );
   };
 }
 
@@ -205,6 +223,8 @@ async function run() {
     await page.waitForSelector('#primary:enabled');
     await page.waitForFunction(() => window.fixture.probe === false);
     assert(await page.locator('#videoSection').isHidden());
+    assert.equal(await page.locator('#selectionKey').innerText(), '⌥ ⇧ X');
+    if (process.env.HJ_CAPTURE) await page.screenshot({ path: process.env.HJ_CAPTURE + '/popup.png' });
     await page.goto(origin + '/popup.html');
     await page.waitForSelector('#videoSection');
     await page.click('#primary');
@@ -253,6 +273,102 @@ async function run() {
     });
     await page.locator('[data-hangjian-zh]').filter({ hasText: 'readFile(x)' }).waitFor();
     assert(!(await page.evaluate(() => window.fixture.calls.some((t) => t.includes('readFile')))));
+    await page.evaluate(() => window.fixture.send({ hj: 'stop' }));
+    console.log('Checking selection, cancellation, sensitive fields and isolated local translation');
+    await page.goto(origin + '/article');
+    await page.evaluate(() => {
+      window.fixture.database.hjTerms = 'coast => 海岸';
+      document.querySelector('main').innerHTML =
+        '<p>coast</p><p id="slow">Slow sentence</p><p id="fast">swift response</p><form><p>PRIVATE draft</p></form><div contenteditable>PRIVATE message</div>';
+      window.fixture.slow = 'Slow sentence';
+    });
+    await page.addScriptTag({ url: origin + '/reader.js' });
+    const selectText = (selector) =>
+      page.evaluate((selector) => {
+        const selection = window.getSelection();
+        selection.selectAllChildren(document.querySelector(selector));
+        return window.fixture.send({ hj: 'selection' });
+      }, selector);
+    const card = page.locator('[data-hangjian-selection]');
+    await selectText('main > p');
+    await card.getByText('海岸').waitFor();
+    assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+    await selectText('#slow');
+    await page.waitForFunction(() => !!window.fixture.resume);
+    await selectText('#fast');
+    await card.getByText('译文 swift response').waitFor();
+    await page.evaluate(() => window.fixture.resume());
+    assert.equal(await card.locator('p').textContent(), '译文 swift response');
+    await page.evaluate(() => {
+      Object.defineProperty(window.navigator, 'clipboard', {
+        value: {
+          writeText: async (text) => {
+            window.fixture.clip = text;
+          },
+        },
+      });
+    });
+    await card.getByText('复制译文').click();
+    assert.equal(await page.evaluate(() => window.fixture.clip), '译文 swift response');
+    await selectText('#fast');
+    await card.getByText('译文 swift response').waitFor();
+    assert.equal(await page.evaluate(() => window.fixture.calls.length), 2);
+    assert.equal((await page.evaluate(() => window.fixture.send({ hj: 'status' }))).mode, 'off');
+    assert.equal(await page.locator('[data-hangjian-zh]').count(), 0);
+    if (process.env.HJ_CAPTURE) await page.screenshot({ path: process.env.HJ_CAPTURE + '/selection.png' });
+    await page.keyboard.press('Escape');
+    await card.waitFor({ state: 'detached' });
+    await page.setViewportSize({ width: 320, height: 520 });
+    await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.id = 'long';
+      p.textContent = 'coastal path '.repeat(60);
+      document.querySelector('main').prepend(p);
+    });
+    await selectText('#long');
+    await card.getByText('复制译文').waitFor();
+    const bounds = await card.boundingBox();
+    assert(
+      bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y >= 0 && bounds.y + bounds.height <= 520,
+    );
+    await page.mouse.click(2, 2);
+    await card.waitFor({ state: 'detached' });
+    await page.setViewportSize({ width: 1000, height: 730 });
+    for (const selector of ['form p', '[contenteditable]']) {
+      await selectText(selector);
+      assert.equal(await card.count(), 0);
+    }
+    assert.equal(await page.evaluate(() => window.fixture.calls.length), 3);
+    console.log('Checking streaming updates and transient failures');
+    async function streaming(bundle) {
+      await page.goto(origin + '/article');
+      await page.addScriptTag({ path: bundle });
+      await page.evaluate(() => window.fixture.send({ hj: 'local' }));
+      await page.waitForSelector('[data-hangjian-zh]');
+      await page.evaluate(async () => {
+        const text = document.querySelector('main p').firstChild;
+        for (let i = 0; i < 20; i++) {
+          text.data = 'Streaming response ' + i;
+          await new Promise((r) => setTimeout(r, 30));
+        }
+      });
+      await page.locator('[data-hangjian-zh]').filter({ hasText: 'Streaming response 19' }).waitFor();
+      return page.evaluate(() => window.fixture.calls.filter((t) => t.startsWith('Streaming')).length);
+    }
+    if (process.env.HJ_BASELINE)
+      console.log('Baseline stream calls', await streaming(process.env.HJ_BASELINE));
+    const streamCalls = await streaming(path.join(root, 'reader.js'));
+    console.log('Stream calls for 20 edits', streamCalls);
+    assert(streamCalls <= 2);
+    await page.evaluate(() => {
+      window.fixture.failOnce = 'Recover from an error';
+      document.querySelector('main p').firstChild.data = window.fixture.failOnce;
+    });
+    await page.locator('[data-hangjian-zh]').filter({ hasText: 'Recover from an error' }).waitFor();
+    assert.equal(
+      await page.evaluate(() => window.fixture.calls.filter((t) => t === 'Recover from an error').length),
+      2,
+    );
     await page.evaluate(() => window.fixture.send({ hj: 'stop' }));
     console.log('Checking repository settings and input isolation');
     await page.goto('https://github.com/example/reader/settings');
@@ -395,6 +511,7 @@ async function run() {
       const v = document.querySelector('video'),
         track = v.textTracks[0];
       Object.defineProperty(v, 'currentTime', { value: 0, writable: true });
+      Object.defineProperty(v, 'seekable', { value: { length: 1, start: () => 0, end: () => 3605 } });
       track.addCue(new VTTCue(3601, 3604, 'Another test line.'));
       v.dispatchEvent(new Event('timeupdate'));
     });
@@ -404,8 +521,28 @@ async function run() {
     await panel.getByText('Another test line.', { exact: true }).click();
     assert.equal(await page.evaluate(() => document.querySelector('video').currentTime), 3601);
     await panel.locator('button[aria-current=true]').filter({ hasText: 'Another test' }).waitFor();
+    await panel.getByText('单句循环').click();
+    await panel.getByText('退出循环').waitFor();
+    await page.evaluate(() => {
+      const v = document.querySelector('video');
+      v.currentTime = 3603.995;
+      v.dispatchEvent(new Event('timeupdate'));
+    });
+    assert.equal(await page.evaluate(() => document.querySelector('video').currentTime), 3601);
     await panel.locator('time').first().click();
+    await panel.getByText('单句循环').waitFor();
     await panel.locator('input').fill('nonexistent');
+    await panel.getByText('没有匹配的字幕').waitFor();
+    await panel.locator('input').press('Escape');
+    assert.equal(await panel.locator('input').inputValue(), '');
+    assert.equal(await panel.locator('time').count(), 2);
+    await panel.locator('input').evaluate((input) => {
+      input.value = 'unfinished';
+      input.dispatchEvent(new window.InputEvent('input', { isComposing: true }));
+      document.querySelector('video').dispatchEvent(new Event('timeupdate'));
+    });
+    assert.equal(await panel.locator('time').count(), 2);
+    await panel.locator('input').dispatchEvent('compositionend');
     await panel.getByText('没有匹配的字幕').waitFor();
     await panel.locator('input').fill('river');
     await panel.locator('time').waitFor();
@@ -424,6 +561,7 @@ async function run() {
     await page.evaluate(() => {
       const v = document.querySelector('video');
       delete v.currentTime;
+      delete v.seekable;
       const t = v.textTracks[0];
       t.removeCue(t.cues[1]);
     });

@@ -51,8 +51,13 @@ export async function translateLocal(model, text, signal) {
 
 export function remember(map, key, result) {
   if (typeof result !== 'string' || !result.trim()) return;
-  if (map.size >= 800 && !map.has(key)) map.delete(map.keys().next().value);
+  let evicted;
+  if (map.size >= 800 && !map.has(key)) {
+    evicted = map.keys().next().value;
+    map.delete(evicted);
+  }
   map.set(key, result.trim());
+  return evicted;
 }
 
 export const needsGesture = (err) =>

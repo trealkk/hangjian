@@ -1,4 +1,6 @@
 import { at } from './batch.js';
+import { transcriptSearch } from './search.js';
+import { createRepeat } from './repeat.js';
 const pad = (n, width = 2) => String(n).padStart(width, '0');
 function clock(seconds, precise = false) {
   const ms = Math.max(0, Math.round(seconds * 1000));
@@ -42,6 +44,7 @@ export function recordCue(s, text) {
   if (previous && time === previous.at) rows[index] = row;
   else rows.splice(index + 1, 0, row);
   if (rows.length > 1800) rows.shift();
+  s.cueRevision = (s.cueRevision || 0) + 1;
 }
 
 const css = `
@@ -53,7 +56,7 @@ header,footer{display:flex;align-items:center;gap:8px;padding:12px 14px}
 strong{font-size:16px;margin-right:auto}
 button,input{font:inherit;color:inherit;background:none;border:none}
 button{cursor:pointer;border-radius:9px;padding:6px 9px}
-button:hover,button[aria-current=true]{background:var(--tint)}
+button:hover,button[aria-current=true],button[aria-pressed=true]{background:var(--tint)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--jade);outline-offset:-2px}
 header button,footer button,time{font-size:12px;color:var(--jade);font-weight:550}
 input{margin:0 14px 10px;border-radius:10px;border:1px solid var(--line);padding:8px 10px;min-height:36px}
@@ -62,7 +65,8 @@ section button{display:grid;width:100%;grid-template-columns:auto 1fr;column-gap
 time{font-variant-numeric:tabular-nums;padding-top:2px}
 span{grid-column:2}span+span:not(:empty){font-size:13px;color:var(--soft);margin-top:3px}
 footer{border-top:1px solid var(--line);color:var(--soft);font-size:12px}
-footer button{margin-left:auto;white-space:nowrap}button:disabled{opacity:.55;cursor:default}
+footer button{white-space:nowrap;flex-shrink:0}footer div{margin-right:auto}button:disabled{opacity:.55;cursor:default}
+@media(max-width:350px){footer{gap:2px;padding:8px 6px}footer button{padding:6px}}
 p{text-align:center;color:var(--soft);padding:18px}
 `;
 export function openTranscript(s, live) {
@@ -91,38 +95,48 @@ export function openTranscript(s, live) {
   const list = add(panel, 'section'),
     footer = add(panel, 'footer'),
     hint = add(footer, 'div'),
+    repeat = createRepeat(s, add(footer, 'button'), live),
     download = add(footer, 'button', '下载 SRT');
+  download.title = '导出原文及已有译文';
   let following = true,
     start = -1,
     lastIndex,
     source,
     count,
     lastTerm,
+    cueRevision,
     previous,
     lastRevision;
   const rows = () => (s.rows.length ? s.rows : s.captured);
   const translation = (t) => s.refined.get(t) || s.fast.get(t) || '';
-  let filtered = [],
+  const search = transcriptSearch(translation);
+  const edits = new Set();
+  function change(text) {
+    search.change(text);
+    edits.add(text);
+  }
+  let term = '',
+    filtered = [],
     buttons = new Map();
   const pageSize = 80;
   function update(force = false) {
     if (!live(s)) return;
-    const items = rows(),
-      term = query.value.trim().toLowerCase();
+    const items = rows();
     const current = at(items, s.v.currentTime);
     const index = items[current]?.end > s.v.currentTime ? current : -1;
-    const contentChanged = source !== items || count !== items.length || lastTerm !== term;
+    const contentChanged =
+      source !== items || count !== items.length || lastTerm !== term || cueRevision !== s.cueRevision;
     const translated = lastRevision !== s.revision;
     const changed = contentChanged || translated;
+    repeat.refresh(index);
     if (!force && !changed && lastIndex === index) return;
+    cueRevision = s.cueRevision;
     source = items;
     count = items.length;
     lastTerm = term;
     lastRevision = s.revision;
-    if (term && (changed || force))
-      filtered = items
-        .map((row, i) => ({ row, i }))
-        .filter(({ row }) => (row.text + ' ' + translation(row.text)).toLowerCase().includes(term));
+    const before = filtered;
+    filtered = contentChanged || force ? search.reset(items, term) : search.results();
     const size = term ? filtered.length : count;
     if (following && !term && (start < 0 || index < start || index >= start + pageSize))
       start = Math.max(0, index - 15);
@@ -130,7 +144,7 @@ export function openTranscript(s, live) {
     if (
       force ||
       contentChanged ||
-      (translated && term) ||
+      before !== filtered ||
       (!buttons.has(index) && following && index >= 0 && !term)
     ) {
       const fragment = document.createDocumentFragment();
@@ -146,7 +160,7 @@ export function openTranscript(s, live) {
       }
       if (start > 0) more('↑ 上一组', -pageSize);
       for (let j = start; j < Math.min(start + pageSize, size); j++) {
-        const i = term ? filtered[j].i : j,
+        const i = term ? filtered[j] : j,
           row = items[i];
         const button = add(fragment, 'button');
         buttons.set(i, button);
@@ -156,6 +170,7 @@ export function openTranscript(s, live) {
         add(button, 'span', zh && zh !== row.text ? row.text : '');
         button.onclick = (e) => {
           if (e.isTrusted && live(s)) {
+            repeat.stop();
             s.v.currentTime = row.at;
             following = !term;
             update();
@@ -165,50 +180,69 @@ export function openTranscript(s, live) {
       if (start + pageSize < size) more('↓ 下一组', pageSize);
       if (!size) add(fragment, 'p', term ? '没有匹配的字幕' : '播放视频并打开字幕后，文稿会出现在这里。');
       list.replaceChildren(fragment);
-      hint.textContent =
-        (term ? size + ' 条匹配' : (s.rows.length ? '时间轴 · ' : '已显示 · ') + size + ' 条') +
-        '。导出保留原文和已有译文';
+      hint.textContent = term
+        ? size + ' 条匹配'
+        : (s.rows.length ? '时间轴 · ' : '已显示 · ') + size + ' 条';
       download.disabled = !count;
     }
-    if (translated && !term && !contentChanged && !force) {
+    if (translated && before === filtered && !force) {
       for (const [i, b] of buttons) {
-        const t = items[i].text,
-          zh = translation(t);
-        if (!zh || b.children[1].textContent === zh) continue;
-        b.children[1].textContent = zh;
+        const t = items[i].text;
+        if (!edits.has(t)) continue;
+        const zh = translation(t);
+        if (b.children[1].textContent === (zh || t)) continue;
+        b.children[1].textContent = zh || t;
         b.children[2].textContent = t === zh ? '' : t;
       }
     }
-    previous?.removeAttribute('aria-current');
-    previous = buttons.get(index);
-    previous?.setAttribute('aria-current', 'true');
+    edits.clear();
+    if (previous !== buttons.get(index)) {
+      previous?.removeAttribute('aria-current');
+      previous = buttons.get(index);
+      previous?.setAttribute('aria-current', 'true');
+    }
     if (following && previous && (force || index !== lastIndex))
       previous.scrollIntoView({ block: 'nearest' });
     lastIndex = index;
   }
-  query.oninput = () => {
+  const applyQuery = () => {
+    const next = query.value.trim().toLowerCase();
+    if (term === next) return;
+    term = next;
     following = false;
     start = 0;
     update(true);
     list.scrollTop = 0;
   };
+  query.oninput = (e) => {
+    if (!e.isComposing) applyQuery();
+  };
+  query.addEventListener('compositionend', applyQuery);
   list.onwheel = list.ontouchstart = () => {
     following = false;
   };
   follow.onclick = () => {
     following = true;
     start = -1;
+    term = '';
     query.value = '';
     update(true);
   };
-  close.onclick = () => {
+  function dispose() {
+    repeat.dispose();
     host.remove();
+  }
+  close.onclick = () => {
+    dispose();
     s.transcript = null;
     s.view.place();
   };
   panel.onkeydown = (e) => {
     e.stopPropagation();
-    if (e.key === 'Escape') close.click();
+    if (e.key === 'Escape' && !e.isComposing) {
+      if (query.value) follow.click();
+      else close.click();
+    }
   };
   download.onclick = (e) => {
     if (!e.isTrusted || !live(s) || !rows().length) return;
@@ -234,5 +268,5 @@ export function openTranscript(s, live) {
       : '';
     return compact ? 0 : inset;
   }
-  return { update, fit, dispose: () => host.remove() };
+  return { update, fit, dispose, change, seeking: repeat.seeking, stopRepeat: repeat.stop };
 }

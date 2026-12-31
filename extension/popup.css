@@ -168,6 +168,23 @@ input:disabled {
 #primary:enabled:hover {
   background: color-mix(in srgb, var(--jade) 91%, var(--ink));
 }
+#selection {
+  width: 100%;
+  gap: 10px;
+  padding: 0 16px;
+  min-height: 40px;
+  border-radius: 11px;
+  margin-top: 7px;
+  background: var(--tray);
+  color: var(--jade);
+}
+#selection:enabled:hover {
+  background: var(--tint);
+}
+#selection svg {
+  width: 20px;
+  height: 20px;
+}
 kbd {
   margin-left: auto;
   font: 12px/1.6 system-ui;

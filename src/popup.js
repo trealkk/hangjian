@@ -48,6 +48,7 @@ function display(s) {
       ? '翻译网页 · 仅中文'
       : '开启网页双语';
   primary.disabled = !ready || (s.blocked && !on);
+  el('selection').disabled = !ready;
   codex.disabled = !ready || s.blocked;
   const retry = cloud && s.error,
     keep = cloud && !s.error && !s.more;
@@ -132,7 +133,7 @@ async function openPopup() {
     channel.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
       ready = false;
-      primary.disabled = codex.disabled = true;
+      primary.disabled = codex.disabled = el('selection').disabled = true;
       warn('网页已切换，请重新打开 Hangjian');
     });
     await site(url);
@@ -141,6 +142,14 @@ async function openPopup() {
   }
 }
 primary.onclick = () => act(state.mode === 'off' ? 'local' : 'stop');
+el('selection').onclick = async () => {
+  try {
+    await message('selection');
+    window.close();
+  } catch {
+    warn('网页已切换，请重新打开 Hangjian');
+  }
+};
 codex.onclick = () =>
   connection && !codexReady(connection.codex) && state.mode !== 'codex'
     ? chrome.tabs.create({ url: chrome.runtime.getURL('options.html#models') })
@@ -173,6 +182,8 @@ auto.onchange = async () => {
 chrome.commands.getAll().then((cmds) => {
   const key = cmds.find((c) => c.name === 'toggle-local')?.shortcut;
   el('key').textContent = key?.replace(/Alt\+Shift\+/i, '⌥ ⇧ ') || '';
+  const pick = cmds.find((c) => c.name === 'translate-selection')?.shortcut;
+  el('selectionKey').textContent = pick?.replace(/Alt\+Shift\+/i, '⌥ ⇧ ') || '';
 });
 chrome.storage.local.get(['readingStyle', 'quiet']).then((p) => styleButtons(readingStyle(p)));
 openPopup().catch(() => warn('请重新打开 Hangjian'));

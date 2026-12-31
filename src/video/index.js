@@ -180,6 +180,7 @@ function mountVideo() {
     s.ad = !!container(v)?.matches('.ad-showing,.ad-interrupting');
     if (s.ad || v.seeking || v.ended || Date.now() < s.quietUntil) {
       if (s.ad) {
+        s.transcript?.stopRepeat();
         s.batch?.abort();
         s.quickTask?.abort();
       }
@@ -187,6 +188,7 @@ function mountVideo() {
       return;
     }
     if ((yt && cc(v)?.getAttribute('aria-pressed') === 'false') || s.track?.mode === 'disabled') {
+      s.transcript?.stopRepeat();
       s.batch?.abort();
       clearCue(s);
       return;
@@ -252,6 +254,7 @@ function mountVideo() {
       'seeking',
       () => {
         if (session !== s) return;
+        if (s.transcript?.seeking()) return;
         s.seq++;
         s.batch?.abort();
         s.quickTask?.abort();
@@ -389,6 +392,7 @@ function mountVideo() {
         session.rejected.clear();
         session.recent = [];
         session.revision++;
+        session.transcript?.update(true);
         // Keep the displayed line stable, apply new vocabulary to the next cue.
         session.next = null;
       }
