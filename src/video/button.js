@@ -1,7 +1,8 @@
+import { xSite } from './x.js';
 import { cc, container } from './player.js';
 import { engine } from '../shared/settings.js';
 export function createButton({ getSession, getConfig, toggle }) {
-  let button;
+  let button, mounted;
   function decorate() {
     if (!button) return;
     const enabled = !!getSession();
@@ -12,9 +13,11 @@ export function createButton({ getSession, getConfig, toggle }) {
       ? 'Hangjian · 广告结束后可翻译'
       : enabled
         ? 'Hangjian · 关闭字幕翻译'
-        : engine(getConfig()) === 'hybrid'
-          ? 'Hangjian · Chrome 先译，同时把本视频字幕分批发送给 OpenAI 精译，使用 Codex 额度'
-          : 'Hangjian · 开启本地字幕翻译';
+        : xSite
+          ? 'Hangjian · 翻译本条视频字幕，可选本机听译'
+          : engine(getConfig()) === 'hybrid'
+            ? 'Hangjian · Chrome 先译，同时把本视频字幕分批发送给 OpenAI 精译，使用 Codex 额度'
+            : 'Hangjian · 开启本地字幕翻译';
     button.setAttribute('aria-pressed', String(enabled));
     button.title = title;
     button.setAttribute('aria-label', title);
@@ -25,19 +28,28 @@ export function createButton({ getSession, getConfig, toggle }) {
       (enabled ? '#165448' : '#0003');
   }
   function mount(v) {
-    const bar = cc(v)?.parentElement || container(v)?.querySelector('.ytp-right-controls');
-    if (!bar) return;
-    if (bar === button?.parentElement) {
+    const bar = xSite
+      ? container(v)
+      : cc(v)?.parentElement || container(v)?.querySelector('.ytp-right-controls');
+    if (!bar) {
+      button?.remove();
+      return;
+    }
+    if (bar === button?.parentElement && mounted === v) {
       if (button.disabled !== (!getSession() && !!bar.closest('.ad-showing,.ad-interrupting'))) decorate();
       return;
     }
     button?.remove();
+    mounted = v;
     button = document.createElement('button');
     button.type = 'button';
-    button.className = 'ytp-button notranslate';
+    button.className = xSite ? 'notranslate' : 'ytp-button notranslate';
     button.dataset.hjVideo = '';
     button.style.cssText =
       'position:relative;display:inline-flex;align-items:center;justify-content:center;vertical-align:top;min-width:35px;pointer-events:auto';
+    if (xSite)
+      button.style.cssText =
+        'all:initial;position:absolute;top:10px;left:10px;display:grid;place-items:center;z-index:20;cursor:pointer;width:34px;height:30px;border-radius:9px;color:white;background:#07191ebd;box-shadow:0 1px 5px #0003;pointer-events:auto';
     const mark = document.createElement('span');
     mark.textContent = '译';
     button.append(mark);
@@ -45,10 +57,11 @@ export function createButton({ getSession, getConfig, toggle }) {
       if (!e.isTrusted) return;
       e.preventDefault();
       e.stopPropagation();
-      toggle();
+      toggle(xSite ? v : undefined);
     });
     const before = cc(v);
-    bar.insertBefore(button, before?.parentElement === bar ? before : bar.firstChild);
+    if (xSite) bar.append(button);
+    else bar.insertBefore(button, before?.parentElement === bar ? before : bar.firstChild);
     decorate();
   }
 
@@ -57,7 +70,7 @@ export function createButton({ getSession, getConfig, toggle }) {
     mount,
     remove() {
       button?.remove();
-      button = null;
+      button = mounted = null;
     },
   };
 }

@@ -1,3 +1,4 @@
+import { clean } from './text.js';
 import { at, language, selectCues } from './batch.js';
 import {
   createTranslator,
@@ -9,7 +10,13 @@ import {
 import { translateWith } from '../shared/glossary.js';
 export function createScheduler(live) {
   function store(s, map, text, result) {
-    const evicted = remember(map, text, result);
+    const line = clean(result);
+    if (!line) {
+      if (map === s.refined) s.rejected.add(text);
+      else (s.invalid ??= new Set()).add(text);
+      return;
+    }
+    const evicted = remember(map, text, line);
     s.transcript?.change(text);
     if (evicted) s.transcript?.change(evicted);
     s.revision++;
@@ -20,7 +27,7 @@ export function createScheduler(live) {
     s.view.notice(msg);
   }
   async function quick(s, text, preview = false) {
-    if (!text || s.fast.has(text) || s.refined.has(text) || !language(text)) return;
+    if (!text || s.invalid?.has(text) || s.fast.has(text) || s.refined.has(text) || !language(text)) return;
     const lang = language(text);
     const plan = s.protect(text);
     if (plan?.fixed) {
@@ -92,6 +99,7 @@ export function createScheduler(live) {
       if (next.at - time > 10 * Math.max(1, s.v.playbackRate || 1)) break;
       if (
         text === s.current ||
+        s.invalid?.has(text) ||
         s.fast.has(text) ||
         s.refined.has(text) ||
         !language(text) ||

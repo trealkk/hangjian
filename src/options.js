@@ -1,13 +1,14 @@
 import { provider, modelName } from './shared/models.js';
 import { initTerms } from './options/terms.js';
 import { base, normalize, mode, engine, readingStyle } from './shared/settings.js';
-import { pin as pinVideo, youTube } from './shared/sites.js';
+import { pin as pinVideo, youTube, xOrigin } from './shared/sites.js';
 import { initModels } from './options/models.js';
 import { createPreview } from './options/preview.js';
 
 const el = (id) => document.getElementById(id);
 let c = base,
   pinned = false,
+  xPinned = false,
   busy = false,
   saveTimer,
   revision = 0,
@@ -36,6 +37,8 @@ function render() {
     if (k === 'model') continue;
     setField(field, c[k]);
   }
+  el('xPin').checked = xPinned;
+  el('xPin').disabled = busy || (!c.videoEnabled && !xPinned);
   el('ytPin').checked = pinned;
   el('ytPin').disabled = busy || (!c.videoEnabled && !pinned);
   el('videoAuto').disabled = !pinned || !c.videoEnabled;
@@ -118,19 +121,23 @@ function bindFields() {
     }
   };
   el('ytPin').onchange = pin;
+  el('xPin').onchange = pin;
 }
 
-async function pin() {
-  const enabled = el('ytPin').checked;
+async function pin(event) {
+  const field = event.target,
+    x = field.id === 'xPin',
+    enabled = field.checked;
   busy = true;
-  el('ytPin').disabled = true;
+  field.disabled = true;
   try {
-    if (!(await pinVideo(enabled))) {
+    if (!(await pinVideo(enabled, x ? xOrigin : youTube))) {
       saved('未授权，仍可从弹窗手动开启', true);
       return;
     }
-    pinned = enabled;
-    if (!pinned && c.videoAuto) await commit({ videoAuto: false });
+    if (x) xPinned = enabled;
+    else pinned = enabled;
+    if (!x && !pinned && c.videoAuto) await commit({ videoAuto: false });
     else saved();
   } catch {
     saved('无法更新权限，请重新打开设置', true);
@@ -154,12 +161,14 @@ function showSection() {
 
 async function init() {
   el('version').textContent = 'v' + chrome.runtime.getManifest().version;
-  const [p, allowed] = await Promise.all([
-    chrome.storage.local.get(['hjConfig', 'ytPin', 'hjTerms', 'quiet', 'readingStyle']),
+  const [p, allowed, xAllowed] = await Promise.all([
+    chrome.storage.local.get(['hjConfig', 'ytPin', 'xPin', 'hjTerms', 'quiet', 'readingStyle']),
     chrome.permissions.contains({ origins: [youTube] }),
+    chrome.permissions.contains({ origins: [xOrigin] }),
   ]);
   c = normalize(p.hjConfig);
   pinned = !!p.ytPin && allowed;
+  xPinned = !!p.xPin && xAllowed;
   if (!pinned && c.videoAuto) await commit({ videoAuto: false });
   changeStyle(readingStyle(p));
   feedback = initModels(() => c, saved, commit);
@@ -176,9 +185,10 @@ async function init() {
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local') return;
     if (ch.readingStyle) changeStyle(readingStyle({ readingStyle: ch.readingStyle.newValue }));
+    if (ch.xPin) xPinned = !!ch.xPin.newValue;
     if (ch.ytPin) pinned = !!ch.ytPin.newValue;
     if (ch.hjConfig && !pending) c = normalize(ch.hjConfig.newValue);
-    if ((ch.hjConfig && !pending) || ch.ytPin) render();
+    if ((ch.hjConfig && !pending) || ch.ytPin || ch.xPin) render();
   });
 }
 addEventListener('hashchange', showSection);

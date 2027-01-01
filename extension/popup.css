@@ -336,7 +336,12 @@ summary,
 .actions {
   color: var(--jade);
 }
-#videoToggle {
+.videoStart {
+  display: flex;
+  gap: 8px;
+}
+#videoToggle,
+#listenJa {
   justify-content: center;
   width: 100%;
   height: 40px;
@@ -350,7 +355,12 @@ summary,
   color: var(--jade);
   border: 1px solid color-mix(in srgb, var(--jade) 27%, transparent);
 }
-#videoToggle:enabled:hover {
+#listenJa {
+  background: var(--pick);
+  color: var(--jade);
+}
+#videoToggle:enabled:hover,
+#listenJa:hover {
   filter: brightness(0.95);
 }
 #videoDetail {

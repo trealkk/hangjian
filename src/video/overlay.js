@@ -1,5 +1,6 @@
 import { caption } from '../shared/caption.js';
 import { language } from './batch.js';
+import { xSite, xCaptionNode } from './x.js';
 import { container, yt } from './player.js';
 export function renderLayer(s, { live, showTracks, settings }) {
   const host = document.createElement('div');
@@ -37,7 +38,7 @@ export function renderLayer(s, { live, showTracks, settings }) {
     s.v.removeAttribute('data-hj-cues');
   }
   function hideNative() {
-    const el = container(s.v)?.querySelector('.ytp-caption-window-container');
+    const el = xSite ? xCaptionNode(s.v) : container(s.v)?.querySelector('.ytp-caption-window-container');
     if (el) {
       if (el !== prior?.el) {
         reveal();
@@ -62,7 +63,8 @@ export function renderLayer(s, { live, showTracks, settings }) {
     displayed = text;
     translation = zh;
     const config = settings();
-    draw(s.mode ? { ...config, videoMode: s.mode } : config, zh, text, width);
+    if (xSite && text && !zh) draw(config, text, '', width);
+    else draw(s.mode ? { ...config, videoMode: s.mode } : config, zh, text, width);
   }
   function clear() {
     clearTimeout(holdTimer);
@@ -87,6 +89,13 @@ export function renderLayer(s, { live, showTracks, settings }) {
       show(text, zh, force);
       return;
     }
+    if (xSite && text && !translation && !s.speech) {
+      // Never leave the raw, timestamped X cue visible while a model loads.
+      managed = true;
+      hideNative();
+      show(text, '', force);
+      return;
+    }
     if (!managed) return;
     if (text && !language(text)) {
       clear();
@@ -106,7 +115,10 @@ export function renderLayer(s, { live, showTracks, settings }) {
         if (!live(s)) return;
         if (!s.current) show('', '');
         else if (s.fast.has(s.current) || s.refined.has(s.current)) paint();
-        else clear();
+        else if (xSite) {
+          hideNative();
+          show(s.current, '');
+        } else clear();
       },
       text ? 520 : 220,
     );
@@ -124,7 +136,7 @@ export function renderLayer(s, { live, showTracks, settings }) {
     for (const [key, n] of Object.entries({ left, top, width, height: rect.height }))
       host.style.setProperty(key, n + 'px', 'important');
     stage.style.bottom =
-      Math.min(rect.height * 0.4, Math.max(28, (rect.height * config.offset) / 100)) + 'px';
+      Math.min(rect.height * 0.4, Math.max(xSite ? 46 : 28, (rect.height * config.offset) / 100)) + 'px';
     // A scroll only repositions the layer. Avoid rewriting two lines on every frame.
     if (place.width !== width || place.style !== config) {
       paint(true);
@@ -153,6 +165,36 @@ export function renderLayer(s, { live, showTracks, settings }) {
     clear,
     maintain() {
       if (managed) hideNative();
+    },
+    offer(message, choose) {
+      clearTimeout(timer);
+      note.textContent = message;
+      note.style.display = 'block';
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;gap:6px;justify-content:center;margin-top:6px';
+      const choices = choose
+        ? [
+            ['英语听译', 'en-US'],
+            ['日语听译', 'ja-JP'],
+            ['关闭', ''],
+          ]
+        : [['关闭', '']];
+      for (const [label, lang] of choices) {
+        const action = document.createElement('button');
+        action.textContent = label;
+        action.type = 'button';
+        action.style.cssText =
+          'cursor:pointer;pointer-events:auto;font:inherit;border:1px solid #ffffff66;border-radius:7px;background:#ffffff16;color:white;padding:3px 8px';
+        action.onclick = (e) => {
+          if (!e.isTrusted || !live(s)) return;
+          e.stopPropagation();
+          e.preventDefault();
+          this.dismiss();
+          if (lang) choose(lang);
+        };
+        actions.append(action);
+      }
+      note.append(actions);
     },
     notice(msg, choose = false) {
       clearTimeout(timer);

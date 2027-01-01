@@ -3,6 +3,8 @@ const marker = '[data-hangjian-zh]',
 const protectedNodes = [
   own,
   '[data-hj-video]',
+  '[data-testid="videoPlayer"]',
+  '[data-testid="videoComponent"]',
   '.html5-video-player',
   '.ytp-caption-window-container',
   'ytd-transcript-segment-renderer',

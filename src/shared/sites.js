@@ -1,5 +1,5 @@
 const youTube = 'https://www.youtube.com/*',
-  videoId = 'hj-youtube-captions';
+  xOrigin = 'https://x.com/*';
 const videoFiles = ['video.js'];
 const readerFiles = ['reader.js'];
 
@@ -18,8 +18,9 @@ async function syncScript(id, pattern, js, runAt, on) {
   )
     await chrome.scripting.updateContentScripts([row]);
 }
-function registerVideo(on) {
-  return syncScript(videoId, youTube, videoFiles, 'document_idle', on);
+function registerVideo(on, pattern = youTube) {
+  const id = pattern === xOrigin ? 'hj-x-captions' : 'hj-youtube-captions';
+  return syncScript(id, pattern, videoFiles, 'document_idle', on);
 }
 export function registerReader(id, pattern, on) {
   return syncScript(id, pattern, [...readerFiles, 'auto.js'], 'document_start', on);
@@ -30,13 +31,14 @@ async function releaseOrigin(pattern) {
   if (!scripts.some((x) => x.matches.includes(pattern)))
     await chrome.permissions.remove({ origins: [pattern] });
 }
-async function pin(on) {
-  if (on && !(await chrome.permissions.request({ origins: [youTube] }))) return false;
-  await registerVideo(on);
-  await chrome.storage.local.set({ ytPin: on });
-  if (!on) await releaseOrigin(youTube);
+async function pin(on, pattern = youTube) {
+  if (![youTube, xOrigin].includes(pattern)) return false;
+  if (on && !(await chrome.permissions.request({ origins: [pattern] }))) return false;
+  await registerVideo(on, pattern);
+  await chrome.storage.local.set({ [pattern === xOrigin ? 'xPin' : 'ytPin']: on });
+  if (!on) await releaseOrigin(pattern);
   else {
-    const tabs = await chrome.tabs.query({ url: youTube });
+    const tabs = await chrome.tabs.query({ url: pattern });
     await Promise.allSettled(
       tabs
         .filter((t) => !t.discarded)
@@ -76,4 +78,4 @@ export async function setReaderAuto(id, pattern, on) {
   if (!on) await releaseOrigin(pattern);
   return true;
 }
-export { youTube, registerVideo, releaseOrigin, pin };
+export { youTube, xOrigin, registerVideo, releaseOrigin, pin };

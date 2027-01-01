@@ -1,4 +1,4 @@
-import { youTube, registerVideo, registerReader, ensureContent, siteId } from './shared/sites.js';
+import { youTube, xOrigin, registerVideo, registerReader, ensureContent, siteId } from './shared/sites.js';
 const nativeName = 'cn.hangjian.reader';
 function badge(tabId, text = '', title = 'Hangjian · 双语阅读') {
   Promise.all([
@@ -19,6 +19,42 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 });
 chrome.runtime.onConnect.addListener((port) => {
   const s = port.sender;
+  if (port.name === 'hj-speech') {
+    if (
+      s?.id !== chrome.runtime.id ||
+      !s.tab?.id ||
+      s.frameId !== 0 ||
+      !/^https:\/\/(?:(?:www|mobile)\.)?(?:x|twitter)\.com\//i.test(s.url || '')
+    ) {
+      port.disconnect();
+      return;
+    }
+    const host = chrome.runtime.connectNative('cn.hangjian.speech');
+    let ready = false,
+      started = false;
+    port.onMessage.addListener((msg) => {
+      if (!started && ['en-US', 'ja-JP'].includes(msg?.lang)) {
+        started = true;
+        host.postMessage({ lang: msg.lang });
+      } else if (ready && typeof msg?.pcm === 'string' && msg.pcm.length <= 10924) {
+        host.postMessage({ pcm: msg.pcm });
+      } else port.disconnect();
+    });
+    host.onMessage.addListener((msg) => {
+      if (msg.ready) ready = true;
+      try {
+        port.postMessage(msg);
+      } catch {
+        host.disconnect();
+      }
+    });
+    port.onDisconnect.addListener(() => host.disconnect());
+    host.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      port.disconnect();
+    });
+    return;
+  }
   const local = port.name === 'hj-model',
     video = port.name === 'hj-subtitles';
   if (
@@ -120,11 +156,13 @@ async function restoreAuto() {
   ]);
   const exact = origins.filter((p) => /^https:\/\/[\w.-]+\/\*$/.test(p));
   await registerVideo(!!saved.ytPin && exact.includes(youTube));
+  await registerVideo(!!saved.xPin && exact.includes(xOrigin), xOrigin);
   const migrated = {};
   for (const pattern of exact) {
     const id = await siteId(pattern);
     // In v1.0 exact HTTPS grants were requested only by the auto-translation switch.
-    const migrating = !saved.autoMigrated && !(saved.ytPin && pattern === youTube);
+    const migrating =
+      !saved.autoMigrated && !(saved.ytPin && pattern === youTube) && !(saved.xPin && pattern === xOrigin);
     const enabled = saved[id] ?? (migrating || registered.some((s) => s.id === id));
     if (!enabled) {
       await registerReader(id, pattern, false);

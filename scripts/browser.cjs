@@ -61,14 +61,20 @@ function chromeFixture(version) {
         query: async () => [
           {
             id: 1,
-            url:
-              location.hash === '#story'
+            url: location.hash.startsWith('#x')
+              ? 'https://x.com/home'
+              : location.hash === '#story'
                 ? 'https://www.anthropic.com/'
                 : 'https://www.youtube.com/watch?v=fixture',
           },
         ],
         sendMessage: async (id, msg) => {
           if (msg.videoAction) {
+            if (location.hash === '#x-speech') {
+              video.canListen = true;
+              if (msg.videoAction === 'listenEn')
+                Object.assign(video, { speech: true, on: true, engine: 'chrome' });
+            }
             if (msg.videoAction === 'local') Object.assign(video, { on: true, engine: 'chrome' });
             if (msg.videoAction === 'toggle') video.on = !video.on;
             return video;
@@ -103,7 +109,7 @@ function chromeFixture(version) {
   Element.prototype.attachShadow = function (opts) {
     return original.call(
       this,
-      this.dataset.hjVideo === 'transcript' || this.hasAttribute('data-hangjian-selection')
+      this.hasAttribute('data-hj-video') || this.hasAttribute('data-hangjian-selection')
         ? { mode: 'open' }
         : opts,
     );
@@ -125,6 +131,11 @@ async function run() {
       // Use an intercepted origin to exercise the actual repository breadcrumb rules offline.
       if (url.href === 'https://github.com/example/reader/settings')
         return route.fulfill({ path: 'tests/settings.html', contentType: 'text/html;charset=utf-8' });
+      if (url.href === 'https://x.com/home')
+        return route.fulfill({
+          contentType: 'text/html;charset=utf-8',
+          body: '<!doctype html><main><article><div data-testid="videoPlayer" style="width:518px;height:291px;position:relative"><div data-testid="videoComponent"><video width="518" height="291" aria-label="Embedded video" loop muted></video></div></div></article></main>',
+        });
       if (url.origin !== origin) return route.abort();
       if (url.pathname === '/player')
         return route.fulfill({ path: 'tests/player.html', contentType: 'text/html;charset=utf-8' });
@@ -572,6 +583,127 @@ async function run() {
     await page.evaluate(() => window.fixture.send({ videoAction: 'toggle' }));
     assert.equal(await page.locator('[data-hj-video],[data-hj-cues]').count(), 0);
     assert.equal(await page.evaluate(() => document.querySelector('video').textTracks[0].mode), 'hidden');
+    console.log('Checking X home feed, overlay, track loading and post changes');
+    await page.goto(origin + '/popup.html#x');
+    await page.locator('#videoSection.featured').waitFor();
+    assert.equal(await page.textContent('#videoToggle'), '翻译当前视频');
+    assert.equal(await page.locator('#pin').isVisible(), true);
+    await page.goto(origin + '/popup.html#x-speech');
+    await page.locator('#listenJa').waitFor();
+    assert.equal(await page.textContent('#videoToggle'), '英语听译');
+    assert.equal(await page.textContent('#videoPrivacy'), '');
+    await page.click('#videoToggle');
+    await page.getByText('关闭本机听译').waitFor();
+    await page.goto('https://x.com/home');
+    await page.evaluate(() => {
+      const v = document.querySelector('video');
+      const hidden = v.closest('article').cloneNode(true);
+      hidden.style.cssText = 'position:absolute;top:-1700px';
+      document.querySelector('main').prepend(hidden);
+      window.fixture.video = v;
+      Object.defineProperty(v, 'paused', { value: false, configurable: true });
+      Object.defineProperty(v, 'readyState', { value: 4 });
+      window.fixture.capture = 0;
+      v.captureStream = () => {
+        window.fixture.capture++;
+        const audio = {
+          kind: 'audio',
+          readyState: 'live',
+          stop() {
+            this.readyState = 'ended';
+          },
+        };
+        window.fixture.audio = audio;
+        return { getTracks: () => [audio], getAudioTracks: () => [audio] };
+      };
+      class Recognition {
+        static async available(opts) {
+          return opts.processLocally ? 'available' : 'unavailable';
+        }
+        get processLocally() {
+          return this.local;
+        }
+        set processLocally(value) {
+          this.local = value;
+        }
+        start(track) {
+          if (!this.local || track !== window.fixture.audio) throw Error('unexpected audio source');
+          window.fixture.speech = this;
+          this.onresult({ results: [{ 0: { transcript: 'A calm morning.' }, isFinal: true }] });
+        }
+        abort() {
+          window.fixture.aborted = true;
+        }
+      }
+      Object.defineProperty(window, 'SpeechRecognition', { value: Recognition });
+    });
+    await page.addScriptTag({ path: path.join(root, 'video.js') });
+    const videoMessage = (videoAction) =>
+      page.evaluate((videoAction) => window.fixture.send({ videoAction }), videoAction);
+    const xButton = page.locator('button[data-hj-video]');
+    await xButton.waitFor();
+    assert.equal(await xButton.count(), 1);
+    assert.equal((await videoMessage('status')).available, true);
+    await xButton.click();
+    const overlay = page.locator('div[data-hj-video=""]');
+    await overlay.getByText('英语听译', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.fixture.capture), 0);
+    await overlay.getByText('英语听译', { exact: true }).click();
+    await overlay.getByText('译文 A calm morning.', { exact: true }).waitFor();
+    assert.equal((await videoMessage('refine')).engine, 'chrome');
+    await xButton.click();
+    assert.deepEqual(await page.evaluate(() => [window.fixture.aborted, window.fixture.audio.readyState]), [
+      true,
+      'ended',
+    ]);
+    await xButton.click();
+    await page.evaluate(() => {
+      const v = window.fixture.video;
+      const t = v.addTextTrack('subtitles', 'English', 'en');
+      t.mode = 'hidden';
+      const meta = '<X-word-ms ms=' + '1,2,3,'.repeat(120) + '0 index=1 character_ranges=0-5>';
+      t.addCue(new VTTCue(0, 6, meta + 'Learn JavaScript today.</X-word-ms>'));
+      t.addCue(new VTTCue(7, 9, meta + 'One more example.</X-word-ms>'));
+    });
+    await overlay.getByText('译文 Learn JavaScript today.', { exact: true }).waitFor();
+    await page.waitForFunction(() => window.fixture.calls.includes('One more example.'));
+    assert(
+      !(await page.evaluate(() =>
+        window.fixture.calls.some((t) => /word-ms|character_ranges|ms=/i.test(t)),
+      )),
+    );
+    await videoMessage('transcript');
+    await panel.getByText('Learn JavaScript today.', { exact: true }).waitFor();
+    assert(!/word-ms|character_ranges/i.test(await panel.locator('aside').innerText()));
+    await page.evaluate(() => {
+      const v = window.fixture.video;
+      v.closest('article').remove();
+      const article = document.querySelector('article');
+      article.style.cssText = '';
+      const cc = document.createElement('button');
+      cc.setAttribute('aria-label', 'Closed captions');
+      cc.setAttribute('aria-pressed', 'false');
+      cc.onclick = () => {
+        cc.setAttribute('aria-pressed', String(cc.getAttribute('aria-pressed') !== 'true'));
+        const caption = document.createElement('div');
+        caption.dataset.testid = 'videoPlayerCaptions';
+        caption.textContent = 'A new story.';
+        if (cc.getAttribute('aria-pressed') === 'true') cc.parentElement.append(caption);
+      };
+      article.querySelector('[data-testid=videoPlayer]').append(cc);
+    });
+    assert.equal((await videoMessage('status')).on, false);
+    assert.equal(await panel.count(), 0);
+    await xButton.click();
+    await overlay.getByText('译文 A new story.', { exact: true }).waitFor();
+    await xButton.click();
+    assert.equal(
+      await page.locator('[aria-label="Closed captions"]').getAttribute('aria-pressed'),
+      'false',
+    );
+    await page.evaluate(() => document.querySelector('article').remove());
+    assert.equal((await videoMessage('status')).available, false);
+    assert.equal(await xButton.count(), 0);
     assert.deepEqual(errors, []);
     console.log(
       'PASS: Chrome',

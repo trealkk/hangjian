@@ -3,6 +3,8 @@ import { openTranscript, recordCue } from './transcript.js';
 import { glossary } from '../shared/glossary.js';
 import * as preferences from '../shared/settings.js';
 import { yt, clean, videoKey, tracks, player, container, cc, cueText } from './player.js';
+import { xSite, xCC, enableXCC, restoreXCC, xText, xCaptionNode } from './x.js';
+import { listenToVideo, speechAvailable } from './speech.js';
 import { createYouTube } from './youtube.js';
 import { at, language } from './batch.js';
 import { createScheduler } from './subtitles.js';
@@ -23,7 +25,11 @@ function mountVideo() {
 
   const { onScreen, timeline, showTracks, resolve: resolveYouTube, resetRoll } = createYouTube(live);
   const { quick, prepareNext, refine, warn } = createScheduler(live);
-  const toggle = () => (session ? stop() : start(player(), true));
+  // A direct X button starts locally. Hybrid refinement is opt-in from the popup.
+  const toggle = (target) =>
+    session
+      ? stop()
+      : start(target || player(), true, xSite && !!target && preferences.engine(config) === 'hybrid');
   const button = createButton({ getSession: () => session, getConfig: () => config, toggle });
   const { decorate, mount } = button;
   function change(s, text) {
@@ -47,6 +53,10 @@ function mountVideo() {
       return;
     }
     if (!text || !language(text)) return;
+    if (xSite && !s.found) {
+      s.view.dismiss();
+      s.warning = '';
+    }
     s.found = true;
     if (s.chinese) {
       s.chinese = false;
@@ -91,7 +101,7 @@ function mountVideo() {
     session = null;
     status = message;
     if (!s) return;
-    if (!yt) clearInterval(timer);
+    if (!yt && !xSite) clearInterval(timer);
     s.batch?.abort();
     s.quickTask?.abort();
     s.ctrl.abort();
@@ -103,11 +113,22 @@ function mountVideo() {
     s.view.dispose();
     for (const tr of s.models.values()) tr.destroy();
     if (s.restoreTrack && s.track?.mode === 'showing') s.track.mode = s.restoreTrack;
+    if (xSite) restoreXCC(s);
     const b = cc(s.v);
     if (s.enabledCC && b?.getAttribute('aria-pressed') === 'true' && s.key === videoKey(s.v)) b.click();
     decorate();
   }
+  function offerSpeech(s, message) {
+    if (!live(s) || s.speech || s.found) return;
+    s.warning = message;
+    const supported = speechAvailable(s.v);
+    s.view.offer(
+      message + (supported ? '。仅在本机处理音轨，可能需下载语音包' : '。此浏览器暂不支持本机听译'),
+      supported ? (lang) => start(s.v, true, true, lang) : null,
+    );
+  }
   function attach(s) {
+    if (s.speech) return;
     if (yt) {
       const r = container(s.v),
         button = cc(s.v);
@@ -139,6 +160,20 @@ function mountVideo() {
         });
       }
     } else {
+      if (xSite) {
+        const root = container(s.v);
+        if (root && s.observed !== root) {
+          s.observer?.disconnect();
+          s.observed = root;
+          s.observer = new MutationObserver(() => {
+            if (!live(s)) return;
+            if (!s.track) enableXCC(s);
+            sync(s);
+            s.view.maintain();
+          });
+          s.observer.observe(root, { childList: true, characterData: true, subtree: true });
+        }
+      }
       const all = tracks(s.v);
       const other = [...s.v.textTracks].some(
         (track) =>
@@ -150,7 +185,20 @@ function mountVideo() {
       const t =
         all.find((a) => a.mode === 'showing') || all.find((a) => /^(en|ja)/i.test(a.language)) || all[0];
       if (!t) {
-        if (s.track) stop('字幕轨道已移除');
+        if (s.track && xSite) {
+          s.track.removeEventListener('cuechange', s.cueListener);
+          s.track = null;
+          s.seq++;
+          s.batch?.abort();
+          s.quickTask?.abort();
+          s.rows = [];
+          s.recent = [];
+          s.captured = [];
+          s.found = false;
+          clearCue(s);
+        }
+        if (xSite) enableXCC(s);
+        else if (s.track) stop('字幕轨道已移除');
         return;
       }
       if (s.track === t) return;
@@ -174,6 +222,11 @@ function mountVideo() {
       s.rowCount = 0;
     }
   }
+  function currentXRow(s) {
+    const time = s.v.currentTime;
+    const row = s.rows[at(s.rows, time)];
+    return row && time >= row.at && time < row.end ? row.text : '';
+  }
   function sync(s) {
     if (!live(s)) return;
     const v = s.v;
@@ -187,6 +240,7 @@ function mountVideo() {
       clearCue(s);
       return;
     }
+    if (s.speech) return;
     if ((yt && cc(v)?.getAttribute('aria-pressed') === 'false') || s.track?.mode === 'disabled') {
       s.transcript?.stopRepeat();
       s.batch?.abort();
@@ -209,12 +263,22 @@ function mountVideo() {
     }
     const t = yt
       ? resolveYouTube(s, onScreen(v), at(s.rows, v.currentTime), (text) => change(s, text))
-      : cueText(s.track);
+      : cueText(s.track) || (xSite ? xText(v) || currentXRow(s) : '');
+    if (
+      xSite &&
+      !t &&
+      !s.found &&
+      !s.badCue &&
+      Array.from(s.track?.activeCues || []).some((c) => c.text?.trim())
+    ) {
+      s.badCue = true;
+      offerSpeech(s, '原始字幕损坏，已跳过这一句');
+    }
     change(s, t);
     s.transcript?.update();
     if (!s.preparing && s.recent.includes(t)) refine(s);
   }
-  function start(v, manual, chromeOnly = false) {
+  function start(v, manual, chromeOnly = false, speech = '') {
     if (!config.videoEnabled || !v || container(v)?.matches('.ad-showing,.ad-interrupting')) return;
     stop();
     const key = videoKey(v),
@@ -223,6 +287,7 @@ function mountVideo() {
     lastAuto = key;
     const s = (session = {
       v,
+      speech,
       key,
       protect,
       revision: 0,
@@ -246,7 +311,7 @@ function mountVideo() {
       lastTry: 0,
       quietUntil: 0,
     });
-    if (!yt) timer = setInterval(refresh, 1300);
+    if (!yt && !xSite) timer = setInterval(refresh, 1300);
     s.view = renderLayer(s, { live, showTracks, settings: () => config });
     status = '';
     const opts = { signal: s.ctrl.signal };
@@ -277,11 +342,35 @@ function mountVideo() {
       },
       opts,
     );
+    if (xSite && !speech) {
+      const updated = () => {
+        if (live(s)) {
+          attach(s);
+          if (live(s)) sync(s);
+        }
+      };
+      v.textTracks?.addEventListener?.('addtrack', updated, opts);
+      v.textTracks?.addEventListener?.('removetrack', updated, opts);
+      v.addEventListener('loadedmetadata', updated, opts);
+    }
     if (!yt) v.addEventListener('emptied', () => session === s && stop('视频已切换，请重新开启翻译'), opts);
     v.addEventListener('ended', () => session === s && stop('视频已结束'), opts);
     attach(s);
     if (!live(s)) return;
     decorate();
+    if (speech) {
+      const report = (msg, error = false) => {
+        if (!live(s)) return;
+        s.warning = msg;
+        if (error) {
+          s.view.offer(msg + '。可选择语言重试', (lang) => start(v, true, true, lang));
+          s.speechFailed = true;
+        } else s.view.notice(msg);
+      };
+      report('正在准备本机听译…');
+      listenToVideo(s, speech, { live, report, onLine: (text) => change(s, clean(text)) });
+      return;
+    }
     s.view.notice(
       engine === 'hybrid'
         ? 'Chrome 先译 · Codex 仅精译本视频'
@@ -290,13 +379,17 @@ function mountVideo() {
           : '字幕翻译已开启 · Chrome 本地',
     );
     sync(s);
-    s.emptyTimer = setTimeout(() => {
-      if (!live(s) || s.found || s.chinese) return;
-      if (yt) {
-        s.warning = '未读到字幕，请开启 CC 并选择英语或日语';
-        s.view.notice(s.warning, true);
-      } else warn(s, '当前视频未提供可读取的字幕轨道');
-    }, 6500);
+    s.emptyTimer = setTimeout(
+      () => {
+        if (!live(s) || s.found || s.chinese) return;
+        if (yt) {
+          s.warning = '未读到字幕，请开启 CC 并选择英语或日语';
+          s.view.notice(s.warning, true);
+        } else if (xSite) offerSpeech(s, xCC(v) ? '暂未读到字幕，请检查 CC' : '此视频暂未提供可读字幕');
+        else warn(s, '当前视频未提供可读取的字幕轨道');
+      },
+      xSite && !s.track && !xCC(v) && !xCaptionNode(v) ? 250 : 6500,
+    );
   }
   function refresh() {
     if (!active) return;
@@ -311,8 +404,10 @@ function mountVideo() {
     }
     if (session && yt && location.pathname.startsWith('/shorts/') && session.v !== player()) stop();
     if (session && !live(session)) stop('视频已切换，请重新开启翻译');
-    const v = session?.v || player();
-    if (yt && v) mount(v);
+    const selected = xSite ? player() : null;
+    if (xSite && session && selected !== session.v) stop();
+    const v = session?.v || (xSite ? selected : player());
+    if ((yt || xSite) && v) mount(v);
     if (!v) {
       button.remove();
       return;
@@ -329,6 +424,7 @@ function mountVideo() {
       start(v, false);
     }
     if (session) {
+      if (xSite) session.view.place();
       attach(session);
       if (session) sync(session);
     }
@@ -340,9 +436,13 @@ function mountVideo() {
       status ||
       (!v
         ? '未找到视频'
-        : !yt && !tracks(v).length
-          ? '需可读的英文或日文字幕轨道'
-          : '可翻译已有的英文或日文字幕');
+        : xSite && !tracks(v).length
+          ? xCC(v) || xCaptionNode(v)
+            ? '尝试读取这条视频的 CC 字幕'
+            : '未发现字幕，可在视频里选择本机听译'
+          : !yt && !tracks(v).length
+            ? '需可读的英文或日文字幕轨道'
+            : '可翻译已有的英文或日文字幕');
     const ad = !!(v && container(v)?.matches('.ad-showing,.ad-interrupting'));
     if (s) {
       detail = !s.found
@@ -353,6 +453,11 @@ function mountVideo() {
             ? '本机 · ' + s.model
             : (s.running ? 'Codex 精译中' : 'Codex 已开启') + ' · ' + s.refined.size + ' 条精译';
       if (s.warning && (!s.found || s.failed || s.disabled.size)) detail = s.warning;
+      if (s.speech)
+        detail =
+          s.speechFailed || !s.found || s.disabled.size
+            ? s.warning
+            : '本机听译 · ' + (s.speech === 'ja-JP' ? '日语' : '英语');
       if (s.chinese) detail = '当前为中文字幕，请在 YouTube 字幕菜单选择英语或日语';
       if (yt && cc(v)?.getAttribute('aria-pressed') === 'false') detail = 'CC 已关闭，打开字幕后继续翻译';
     }
@@ -373,7 +478,17 @@ function mountVideo() {
       detail,
       history,
       mode: s?.mode || preferences.mode(config),
-      hybrid: !!s && preferences.engine(config) === 'hybrid',
+      speech: !!s?.speech,
+      canListen: !!(
+        xSite &&
+        !s &&
+        v &&
+        !tracks(v).length &&
+        !xCC(v) &&
+        !xCaptionNode(v) &&
+        speechAvailable(v)
+      ),
+      hybrid: !!s && !s.speech && preferences.engine(config) === 'hybrid',
       canRefine: !!s && (s.engine !== 'hybrid' || s.failed),
       pinned,
     };
@@ -397,9 +512,10 @@ function mountVideo() {
         session.next = null;
       }
     }
-    if (changes.ytPin) {
-      pinned = !!changes.ytPin.newValue;
-      if (!pinned && yt) {
+    const pinChange = yt ? changes.ytPin : xSite ? changes.xPin : null;
+    if (pinChange) {
+      pinned = !!pinChange.newValue;
+      if (!pinned) {
         dispose();
         return;
       }
@@ -428,6 +544,12 @@ function mountVideo() {
     if (sender.id !== chrome.runtime.id || sender.tab || !msg.videoAction) return;
     init.then(() => {
       if (!active) return;
+      if (xSite) refresh();
+      if (xSite && !session && ['listenEn', 'listenJa'].includes(msg.videoAction)) {
+        const v = player();
+        if (v && speechAvailable(v))
+          start(v, true, true, msg.videoAction === 'listenJa' ? 'ja-JP' : 'en-US');
+      }
       if (msg.videoAction === 'transcript' && session && live(session)) {
         if (session.transcript) {
           session.transcript.dispose();
@@ -447,7 +569,12 @@ function mountVideo() {
         session.warning = '';
       }
       if (msg.videoAction === 'local' && !session) start(player(), true, true);
-      if (msg.videoAction === 'refine' && session && preferences.engine(config) === 'hybrid') {
+      if (
+        msg.videoAction === 'refine' &&
+        session &&
+        !session.speech &&
+        preferences.engine(config) === 'hybrid'
+      ) {
         if (session.failed) session.batches = 0;
         session.engine = 'hybrid';
         session.manual = true;
@@ -487,13 +614,26 @@ function mountVideo() {
   );
   addEventListener('pagehide', () => stop(), { signal: lifetime.signal });
   const init = chrome.storage.local
-    .get(['hjConfig', 'ytPin', 'hjTerms'])
+    .get(['hjConfig', 'ytPin', 'xPin', 'hjTerms'])
     .catch(() => ({}))
     .then((p) => {
       if (!active) return;
       protect = glossary(p.hjTerms);
       config = preferences.normalize(p.hjConfig);
-      pinned = !!p.ytPin;
+      pinned = xSite ? !!p.xPin : !!p.ytPin;
+      if (xSite) {
+        let pending;
+        const schedule = () => {
+          if (!pending)
+            pending = setTimeout(() => {
+              pending = null;
+              refresh();
+            }, 100);
+        };
+        for (const event of ['play', 'fullscreenchange', 'scroll', 'resize'])
+          addEventListener(event, schedule, { passive: true, capture: true, signal: lifetime.signal });
+        timer = setInterval(refresh, 1300);
+      }
       refresh();
       if (yt) timer = setInterval(refresh, 850);
     });
