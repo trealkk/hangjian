@@ -1,24 +1,44 @@
-# Hangjian · 双语阅读
+# Hangjian · 行间
 
-Bilingual reading for Chrome · English and Japanese to Simplified Chinese
+**给外语网页和视频添一行中文。** 行间是一款开源 Chrome 扩展，把英文和日文译成简体中文。读文章，译文紧随原文。看视频，双语字幕就在画面里。
 
-**在网页和视频里对照阅读英文、日文与简体中文。** 长段落上下排列，导航和按钮尽量在行内显示。翻译视频已有的字幕，保留原声。
+[下载 macOS 版](https://github.com/trealkk/hangjian/releases/latest/download/Hangjian-Chrome-macOS.zip)　·　[快速安装](#快速安装)　·　[视频指南](#视频怎么用)　·　[隐私说明](PRIVACY.md)　·　[GPL-3.0](LICENSE)
 
-[下载 macOS 稳定版](https://github.com/trealkk/hangjian/releases/latest/download/Hangjian-Chrome-macOS.zip) · [从源码构建](#从源码构建) · [隐私说明](PRIVACY.md) · [GPL-3.0-only](LICENSE)
+## 1.6.0 更新
 
-本文介绍 **1.6.0**。如 Releases 中的版本较早，请按[源码构建](#从源码构建)生成新版安装包。
+**听原声，读中文。**
 
-![视频字幕预览和样式设置](docs/subtitles.png)
+![行间 1.6.0 · X 视频听译与 YouTube 双语字幕。海边的帆船驶向灯塔，画面中同时显示中英文。](https://raw.githubusercontent.com/trealkk/hangjian/v1.6.0/docs/hangjian-1.6.png)
+
+一句玩笑的妙处，有时就藏在开口前那半秒的停顿里。
+
+**行间现在支持 X 视频了。** 刷到英文或日文访谈，留在原帖里，点开 Chrome 工具栏的「行间」。中文出现在画面里，语气、停顿和笑声都留在原声里。
+
+- **有字幕，直接翻。** 点「翻译当前视频」，原句和中文一起显示。行间会滤掉混进字幕的计时标签，修复部分乱码。换到下一条视频，上一条的翻译就停下。
+- **没字幕，让行间听。** 选「英语听译」或「日语听译」，行间在本机听写并翻译这条视频。无需麦克风，音频不上传。需要可读取的音轨和对应的离线语音、翻译包。
+- **想再听一遍？** 打开「字幕文稿」，用中文搜到那句话，点一下就能跳回去听。支持跳转且有时间轴的片段还可以单句循环。
+
+本机听译只在设备上处理。对视频已有的字幕，你也可以选择 Codex 精译。手动开启混合翻译会把字幕文字发给 OpenAI，使用你的账号额度。
+
+[下载行间 1.6.0](https://github.com/trealkk/hangjian/releases/download/v1.6.0/Hangjian-Chrome-macOS.zip)　·　[分享这张图](https://github.com/trealkk/hangjian/blob/v1.6.0/docs/hangjian-1.6.png)
+
+## 从一段话，到一段视频
+
+**读文章时，抬眼就能对照原文。** 长段落上下对照，导航和按钮尽量保留在行内。只想查一句，选中文字按 **⌥ ⇧ X**，其余内容保持原样。
+
+**看 YouTube 时，把字幕当作目录。** 在有英文或日文字幕的视频和 Shorts 中打开双语字幕。用文稿找回一句话，或导出双语 SRT 留着复习。
+
+**同一个词，用你习惯的译法。** 在术语表里设好专有名词的中文写法，网页与字幕共用一份。产品名也可以保留原样。
 
 ## 快速安装
 
-Hangjian 是「行间」的拼音。原有用户可以直接升级，扩展 ID 和设置保持不变。
+**已有用户**请沿用原安装方式更新，保留原目录。安装后在 `chrome://extensions` 找到 Hangjian，点「重新加载」，再刷新已经打开的网页。
 
 需要桌面版 Chrome 138 或更高版本。本机连接程序适用于 macOS，建议使用 Node.js 24。Hangjian 以开发者模式加载，不需要在扩展中填写 API 密钥。
 
 1. 在 [Releases](https://github.com/trealkk/hangjian/releases) 下载 `Hangjian-Chrome-macOS.zip` 并解压。GitHub 自动生成的 Source code 压缩包需要先构建。
 2. **只用 Chrome 翻译**时，保留解压后的文件夹，直接加载其中的 `dist/extension`。首次使用请到设置的「翻译引擎」检查英中、日中语言包，并把「视频字幕 → 手动翻译引擎」切到「仅 Chrome 本地」。
-3. **需要 Codex、Ollama 或 LM Studio** 时，每台 Mac 都要安装一次本机连接程序。在解压目录执行 `node install.cjs`，然后加载 `~/Library/Application Support/HangjianReader/extension`。选择一种安装方式即可。连接程序会检查已登录的 Codex CLI、Ollama 已安装的模型和 LM Studio 已加载的模型。
+3. **需要 Mac 系统听译、Codex、Ollama 或 LM Studio** 时，每台 Mac 都要安装一次本机连接程序。在解压目录执行 `node install.cjs`，然后加载 `~/Library/Application Support/HangjianReader/extension`。选择一种安装方式即可。连接程序会检查已登录的 Codex CLI、Ollama 已安装的模型和 LM Studio 已加载的模型。
 4. 在 Chrome 地址栏输入 `chrome://extensions`，开启「开发者模式」，点「加载已解压的扩展程序」，选择上面的对应目录。在工具栏固定 Hangjian，打开普通网页试用。
 
 > 网页默认使用 Chrome 本机翻译。视频默认手动启动 Chrome + Codex 混合模式，字幕文字会尝试发给 OpenAI 并使用 Codex 额度。需要仅本机处理时，先选「仅 Chrome 本地」或在弹窗点「本次只用 Chrome 翻译」。自动翻译不会调用 Codex。
@@ -27,18 +47,15 @@ Hangjian 是「行间」的拼音。原有用户可以直接升级，扩展 ID �
 
 在 Chrome 里打开英文或日文网页，点工具栏绿色的「Hangjian」图标，点「开启网页双语」。在同一位置点「还原网页原文」即可移除译文。快捷键 **⌥ ⇧ Y** 可直接切换。扩展更新前已打开的网页如仍保留旧的译文，请在方便时刷新一次。
 
-### 1.6.0 更新
-
-- **X 视频翻译**。在 X 首页、帖子或视频详情页打开行间，可从弹窗顶部或当前视频左上角的「译」启动。优先识别正在看的视频，离开或切换视频会停止当前翻译。
-- **清理字幕标签**。过滤 X 的逐词计时、字符范围等信息，修复部分 UTF-8 误解码。字幕显示、文稿、SRT 和翻译请求共用清理后的文本。
-- **无字幕视频听译**。在 X 选择「英语听译」或「日语听译」，仅在本机识别视频音轨并翻译。不会调用麦克风或把音频传到云端。
-
-### 1.5.0 更新
+<details>
+<summary>回顾 1.5.0 · 划词翻译与字幕跟读</summary>
 
 - **按需划词**。选中英文或日文正文，按 **⌥ ⇧ X**，或在弹窗点「翻译选中文字」。卡片显示本地译文，可复制或按 Esc 关闭，不改变整页翻译状态。支持术语表，单次最多 3000 个字符。表单、可编辑区域、代码和已有译文会跳过。快捷键若被占用，可在 `chrome://extensions/shortcuts` 重新分配。
 - **动态正文**。同一段的快速修改会合并处理，连续输入期间定期检查。不同段落独立更新，已译过的句子可从本页缓存复用。Chrome 正文翻译临时出错时自动重试一次。
 - **字幕跟读**。在「字幕文稿」中点「单句循环」，重复播放当前字幕对应的片段。暂停时保持暂停，点击其他行、拖动进度条或关闭面板会退出循环。需要有时间轴且支持跳转的字幕，短于 0.35 秒的片段不启用循环。
 - **文稿搜索**。翻译陆续到达时只更新受影响的搜索项。中文输入法选词时保留当前结果，按 Esc 清空搜索并定位到当前字幕，再按一次关闭面板。
+
+</details>
 
 ## 偏好设置
 
@@ -52,6 +69,8 @@ Hangjian 是「行间」的拼音。原有用户可以直接升级，扩展 ID �
 ![网页双语阅读排版预览](docs/reading.png)
 
 ## 视频怎么用
+
+![视频字幕预览和样式设置](docs/subtitles.png)
 
 1. 在 Chrome 打开 YouTube 普通播放页或有字幕的 Shorts。点工具栏「Hangjian」→「开启字幕翻译」。打开 Hangjian 弹窗也会在本页的 CC 旁加上「译」。其他网站从弹窗启动，需播放器提供浏览器可读的字幕轨道。
 2. 播放器需要英文或日文字幕。Hangjian 会尝试开启 YouTube CC。如已是中文字幕，可点提示里的「选择原文字幕」，再在 YouTube 菜单选英语或日语。如果菜单没有打开，请手动点播放器设置 → 字幕。选择的语言可能会被 YouTube 记住。
