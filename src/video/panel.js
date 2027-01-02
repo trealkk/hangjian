@@ -21,7 +21,8 @@ export async function startVideo(tabId, url, connection = () => null) {
     });
     if (!check?.result) return;
   }
-  const send = (videoAction) => chrome.tabs.sendMessage(tabId, { videoAction }, { frameId: 0 });
+  const send = (videoAction, reviewId) =>
+    chrome.tabs.sendMessage(tabId, { videoAction, reviewId }, { frameId: 0 });
   const data = await ensureContent(tabId, 'video');
   const btn = el('videoToggle'),
     section = el('videoSection'),
@@ -32,7 +33,8 @@ export async function startVideo(tabId, url, connection = () => null) {
   const featured = yt || x;
   if (!featured) el('article').after(section);
   section.classList.toggle('featured', featured);
-  let previous = '',
+  let lastRender = '',
+    previous = '',
     waiting = false,
     timer,
     pinError = '';
@@ -51,21 +53,47 @@ export async function startVideo(tabId, url, connection = () => null) {
       pin.disabled = false;
     }
   };
+  function review(s, info) {
+    const row = s.review;
+    el('previewLine').hidden = !!row || !s.canReview || !codexReady(info?.codex);
+    el('reviewBox').hidden = !row;
+    if (!row) return;
+    const fee = info?.codex === 'apiKey' ? '可能产生 API 费用。' : '使用 Codex 额度。';
+    // Keep scroll and text selection when the player reports a new cue behind the preview.
+    if (el('reviewText').textContent !== row.text) {
+      el('reviewText').textContent = row.text;
+      el('reviewText').scrollTop = 0;
+    }
+    el('reviewLocal').textContent = row.local ? '本机 · ' + row.local : '';
+    el('reviewState').textContent = row.result
+      ? '精译 · ' + row.result
+      : row.pending
+        ? '正在精译，关闭弹窗后仍可回来查看。'
+        : (row.error ? row.error + '。' : '') + '仅将上方原文发送给 OpenAI，不上传音频。' + fee;
+    el('closeReview').textContent = row.result ? '完成' : row.pending ? '停止精译' : '取消';
+    el('sendReview').hidden = !!row.result || !!row.pending || !codexReady(info?.codex);
+    el('sendReview').textContent = row.error ? '重新发送这一句' : '确认发送给 Codex';
+    el('sendReview').onclick = () => actVideo('reviewLine', row.id);
+  }
   function render(s) {
+    const signatureState = JSON.stringify([s, connection()?.codex, pinError]);
+    if (signatureState === lastRender) return;
+    lastRender = signatureState;
     section.hidden = !s || (!s.available && !s.on && !yt);
     if (section.hidden) return;
     const speechChoice = x && s.enabled && !s.on && s.canListen;
     el('listenJa').hidden = el('tryCC').hidden = !speechChoice;
-    el('videoTitle').textContent = x ? '视频翻译' : '视频字幕';
+    el('videoTitle').textContent = speechChoice || s.speech ? '视频听译' : x ? '视频翻译' : '视频字幕';
     if (speechChoice)
       s = {
         ...s,
         engine: 'chrome',
         hybrid: false,
-        detail: '未检测到 CC。仅在本机处理音轨，首次可能需下载语音包。',
+        detail: '没找到字幕。选视频里的语言，播放时自动听写并翻译。音频留在本机，首次可能需下载语言包。',
       };
     const info = connection();
-    if (info && !codexReady(info.codex)) {
+    review(s, info);
+    if (!codexReady(info?.codex)) {
       if (!s.on && s.engine === 'hybrid') s = { ...s, engine: 'chrome', localOnly: true };
       if (s.on && s.engine === 'chrome') s = { ...s, hybrid: false };
     }
@@ -129,24 +157,26 @@ export async function startVideo(tabId, url, connection = () => null) {
         ? actVideo(speechChoice ? 'listenEn' : s.localOnly ? 'local' : 'toggle')
         : chrome.runtime.openOptionsPage();
   }
-  async function actVideo(action) {
-    if (waiting && action === 'status') return;
+  async function actVideo(action, reviewId) {
+    if (waiting && (action === 'status' || waiting.action !== 'status')) return;
     if (action !== 'status') pinError = '';
-    const token = (waiting = {});
+    const token = (waiting = { action });
     try {
-      const data = await send(action);
+      const data = await send(action, reviewId);
       if (waiting === token) render(data);
     } catch {
       if (waiting !== token) return;
       clearInterval(timer);
       btn.disabled = true;
-      mode.hidden = fine.hidden = true;
+      mode.hidden = fine.hidden = el('previewLine').hidden = el('reviewBox').hidden = true;
       el('videoDetail').textContent = '网页已切换，请重新打开 Hangjian';
     } finally {
       if (waiting === token) waiting = false;
     }
   }
   render(data);
+  el('previewLine').onclick = () => actVideo('previewLine');
+  el('closeReview').onclick = () => actVideo('cancelReview');
   el('listenJa').onclick = () => actVideo('listenJa');
   el('tryCC').onclick = () => actVideo('local');
   el('transcript').onclick = () => actVideo('transcript');

@@ -1,5 +1,5 @@
 import { createTranslator, needsGesture, remember } from '../shared/translation.js';
-import { labels, norm, protectedNodes, source, fieldScope, keepBrand } from './rules.js';
+import { norm, protectedNodes, source, fieldScope, keepBrand } from './rules.js';
 import { frame, set } from './dom.js';
 
 const blocked = [protectedNodes, fieldScope, '[aria-hidden=true]'].join(',');
@@ -18,8 +18,29 @@ p{font-size:16px;line-height:1.65;margin:0;white-space:pre-wrap}
 button{background:none;border:0;border-radius:7px;color:var(--jade);cursor:pointer;font:inherit;padding:5px 8px}
 button:hover{background:light-dark(#e2f1ea,#244339)}
 button:focus-visible{outline:2px solid var(--jade)}
-button:last-child{color:var(--soft);font-size:18px;line-height:1;margin-right:-6px}
+footer{display:flex;justify-content:flex-start;gap:8px;border-top:1px solid var(--line);padding-top:9px}
+footer[hidden]{display:none}
+footer button{background:light-dark(#e9f4ef,#244339);font-size:13px;font-weight:550}
+footer span{align-self:center;color:var(--soft);font-size:12px}
+header button:last-child{color:var(--soft);font-size:18px;line-height:1;margin-right:-6px}
 `;
+// Deliberately stay within one visible text node. Never pull in a sibling,
+// a hidden field or an adjacent paragraph to provide context.
+function containingSentence(range, selectedText) {
+  const node = range.startContainer;
+  if (node.nodeType !== 3 || node !== range.endContainer || node.length > 15000) return;
+  if (node.parentElement.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false)
+    return;
+  const start = range.startOffset + (range.toString().match(/^\s*/u)?.[0].length || 0);
+  const end = range.startOffset + range.toString().trimEnd().length;
+  const segment = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+    .segment(node.data)
+    .containing(start);
+  if (!segment || segment.index + segment.segment.length < end) return;
+  const sentence = norm(segment.segment);
+  if (sentence.length <= 600 && sentence !== selectedText && source(sentence)) return sentence;
+}
+
 // Only inspect a selection on an explicit command. Never read form controls or editable text.
 function selected() {
   const selection = window.getSelection?.();
@@ -36,7 +57,7 @@ function selected() {
   if (text.length > 3000) return { error: '一次最多选取 3000 个字符' };
   const lang = source(text);
   if (!lang) return { error: '请选择英文或日文正文' };
-  return { text, lang, range };
+  return { text, lang, range, sentence: containingSentence(range, text) };
 }
 
 export function createSelection({ cache, tell }, preferences) {
@@ -49,7 +70,8 @@ export function createSelection({ cache, tell }, preferences) {
     close();
     const selection = selected();
     if (!selection?.text) return tell(selection?.error || '请先在网页正文中选中英文或日文');
-    const { text, lang, range } = selection;
+    const { range, sentence } = selection;
+    let text = selection.text;
     const controller = new AbortController();
     const { signal } = controller;
     const host = document.createElement('div');
@@ -77,15 +99,25 @@ export function createSelection({ cache, tell }, preferences) {
     panel.setAttribute('aria-label', '划词翻译');
     const header = add(panel, 'header');
     add(header, 'strong', '行间');
-    add(header, 'span', lang === 'ja' ? '日 → 中 · 本地' : '英 → 中 · 本地').style.marginRight = 'auto';
+    const label = add(header, 'span');
+    label.style.marginRight = 'auto';
     const action = add(header, 'button'),
       exit = add(header, 'button', '×');
     exit.setAttribute('aria-label', '关闭划词翻译');
     action.hidden = true;
     const body = add(panel, 'section');
-    add(body, 'small', text).lang = lang;
+    const excerpt = add(body, 'small');
     const result = add(body, 'p', '正在翻译…');
     result.setAttribute('role', 'status');
+    const footer = add(panel, 'footer');
+    const context = add(footer, 'button', '看整句');
+    add(footer, 'span', '仅在本机翻译');
+    footer.hidden = !sentence;
+    context.onclick = (e) => {
+      if (!e.isTrusted || signal.aborted || !sentence || context.disabled) return;
+      text = text === selection.text ? sentence : selection.text;
+      translate();
+    };
     document.body.append(host);
     let pending = false,
       timer;
@@ -136,13 +168,24 @@ export function createSelection({ cache, tell }, preferences) {
     place();
     async function translate() {
       let engine;
+      clearTimeout(timer);
+      context.disabled = true;
+      const lang = source(text);
+      const full = text !== selection.text;
+      label.textContent = (lang === 'ja' ? '日' : '英') + ' → 中 · ' + (full ? '整句' : '本地');
+      context.textContent = full ? '返回选词' : '看整句';
+      context.setAttribute('aria-pressed', String(full));
+      excerpt.textContent = text;
+      excerpt.lang = lang;
+      excerpt.style.webkitLineClamp = full ? 'unset' : '3';
+      body.scrollTop = 0;
       action.hidden = true;
       result.textContent = '正在翻译…';
       try {
         const protect = await preferences();
         signal.throwIfAborted();
         const plan = protect(text);
-        let zh = plan?.fixed || labels.get(text.toLowerCase()) || cache.local.get(text);
+        let zh = plan?.fixed || cache.local.get(text);
         if (!zh) {
           if (!window.isSecureContext || !('Translator' in globalThis)) throw Error();
           engine = await createTranslator(lang, signal, {
@@ -185,6 +228,7 @@ export function createSelection({ cache, tell }, preferences) {
       } finally {
         engine?.destroy();
         if (!signal.aborted) {
+          context.disabled = false;
           action.hidden = false;
           place();
         }

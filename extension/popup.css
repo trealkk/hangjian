@@ -399,6 +399,148 @@ ol {
 li + li {
   margin-top: 4px;
 }
+#trialToggle,
+#trialExit,
+#previewLine {
+  border-radius: 9px;
+  color: var(--jade);
+  font-size: 13px;
+  padding: 7px 9px;
+  justify-content: center;
+  white-space: nowrap;
+}
+header:has(#trialToggle:not([hidden])) #host {
+  max-width: 122px;
+}
+#trialToggle {
+  margin-left: auto;
+  background: var(--tint);
+}
+#trialToggle:not([hidden]) + .pair {
+  margin-left: 0;
+  padding-inline: 4px;
+}
+#trial {
+  border: 0;
+  padding: 16px 20px;
+}
+#trialCard,
+#reviewBox {
+  border-radius: 14px;
+  background: var(--tint);
+  padding: 14px 16px;
+}
+#trialCard .row {
+  min-height: 30px;
+}
+#trialCard [role='group'] {
+  display: flex;
+  gap: 3px;
+}
+#trialCard [data-lang] {
+  border-radius: 9px;
+  padding: 5px 10px;
+  color: var(--note);
+  font-size: 13px;
+}
+#trialCard [aria-pressed='true'] {
+  background: var(--pick);
+  color: var(--jade);
+  box-shadow: 0 1px 3px #0001;
+}
+blockquote {
+  margin: 17px 0 9px;
+  font: 500 18px/1.5 system-ui;
+  letter-spacing: -0.01em;
+}
+#trialResult:not(:empty) {
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: 550;
+  color: var(--jade);
+  padding-bottom: 8px;
+}
+#trialRun,
+#sendReview {
+  width: 100%;
+  justify-content: center;
+  background: var(--jade);
+  color: var(--on);
+  padding: 10px;
+  border-radius: 10px;
+}
+#trialHelp,
+#tryNext {
+  margin-top: 12px;
+}
+#trialExit {
+  margin: 10px auto 0;
+}
+#previewLine {
+  background: var(--pick);
+  width: 100%;
+  margin-top: 6px;
+}
+#trialToggle:hover,
+#trialExit:hover,
+#previewLine:hover {
+  background: var(--tray);
+}
+#trialRun:hover,
+#sendReview:hover {
+  filter: brightness(1.08);
+}
+#reviewBox {
+  background: var(--pick);
+  margin-top: 6px;
+  font-size: 13px;
+  padding: 12px;
+}
+#reviewText {
+  overflow-wrap: anywhere;
+  font: 15px/1.4 system-ui;
+  margin: 6px 0;
+  max-height: 110px;
+  overflow: auto;
+  user-select: text;
+}
+#reviewLocal,
+#reviewState {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#reviewLocal {
+  max-height: 72px;
+  overflow: auto;
+}
+#reviewState {
+  color: var(--jade);
+  margin: 6px 0;
+}
+#reviewBox .actions {
+  gap: 12px;
+}
+#sendReview {
+  width: auto;
+  padding: 7px 10px;
+}
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  margin: 0 20px;
+  padding: 10px 0 13px;
+  color: var(--note);
+  font-size: 12px;
+}
+footer a {
+  color: var(--jade);
+  text-decoration: none;
+}
+footer a:hover {
+  text-decoration: underline;
+}
 body:has(#videoSection.featured:not([hidden])) #primary {
   height: 40px;
   font-size: 14px;

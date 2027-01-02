@@ -31,6 +31,13 @@ const builtins = [
   'Claude Fable',
   'Claude Conjectures',
   'Claude Cowork',
+  'Claude',
+  'Claude AI',
+  'Google Gemini',
+  'Gemini',
+  'GitHub Copilot',
+  'GitHub',
+  'YouTube',
   'ChatGPT',
   'OpenAI',
   'Anthropic',
@@ -39,7 +46,9 @@ const builtins = [
   'Qwen',
 ].map((term) => ({ term, zh: term, sensitive: true }));
 const literal =
-  /(?:\x60[^\x60\n]{1,300}\x60|\\\([^\n]{1,500}?\\\)|\\\[[^\n]{1,500}?\\\]|\$\$[^$\n]{1,500}\$\$|\$(?=[^$\n]*[a-zA-Z\\=])[^$\n]{1,300}\$|https?:\/\/[^\s<>()]+|\b[\w.-]+@[\w.-]+\.[a-z]{2,}\b)/giu;
+  /(?:\x60[^\x60\n]{1,300}\x60|\\\([^\n]{1,500}?\\\)|\\\[[^\n]{1,500}?\\\]|\$\$[^$\n]{1,500}\$\$|\$(?!\s)(?=[^$\n]{0,299}[a-zA-Z\\=])[^$\n]{1,300}(?<!\s)\$(?!\d)|https?:\/\/[^\s<>()]*[^\s<>().。！？!?，,;；:：”’]|(?:\b[\w.-]+@[\w.-]+\.[a-z]{2,}\b))/giu;
+const identifiers =
+  /(?<![\w@])@[a-z0-9_]{1,30}\b|\b(?:GPT-\d[\w.-]*\w|GPT-\d|v\d+(?:\.\d+){1,3}|Qwen\d+(?:\.\d+)*|Claude\s+\d+(?:\.\d+)*\s+(?:Sonnet|Opus|Haiku))\b/giu;
 export function glossary(raw) {
   let entries;
   try {
@@ -71,6 +80,7 @@ export function glossary(raw) {
     if (literals.length) collect(new RegExp(literals.map(escape).join('|'), 'gu'), (s) => s, 0);
     collect(literal, (s) => s, 0);
     for (const g of groups) collect(g.regex, g.lookup, 1);
+    collect(identifiers, (s) => s, 1);
     if (!hits.length) return null;
     hits.sort((a, b) => a.start - b.start || a.rank - b.rank || b.end - a.end);
     let end = 0;
@@ -89,7 +99,12 @@ export function glossary(raw) {
     const masked = parts.map((p, i) => p + (i < values.length ? '⟦' + prefix + i + 'X⟧' : '')).join('');
     function restore(translated) {
       const used = new Set();
-      const output = translated.replace(
+      // Some offline packs normalize punctuation and widen the marker's digits.
+      const normalized = translated.replace(
+        /[⟦【［](?:\s*[ＨH]\s*[ＪJ]\s*[ＺZ]?\s*[０-９\d]+\s*[ＸX]\s*)[⟧】］]/giu,
+        (s) => '⟦' + s.slice(1, -1).normalize('NFKC').replace(/\s/g, '') + '⟧',
+      );
+      const output = normalized.replace(
         new RegExp('⟦\\s*' + prefix + '\\s*(\\d+)\\s*X\\s*⟧', 'gi'),
         (m, k) => {
           const i = Number(k);

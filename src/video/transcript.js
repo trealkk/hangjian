@@ -38,6 +38,24 @@ export function recordCue(s, text) {
   if (!Number.isFinite(time)) return;
   const index = at(rows, time),
     previous = rows[index];
+  // Dictation revises a phrase as the speaker finishes it. Keep its start
+  // time and replace the hypothesis instead of exporting a staircase of fragments.
+  if (
+    s.speech &&
+    text &&
+    previous &&
+    time >= previous.at &&
+    time < previous.end &&
+    time - previous.at < 8 &&
+    text.length > previous.text.length &&
+    text.toLocaleLowerCase().startsWith(previous.text.toLocaleLowerCase()) &&
+    (/^[\s,.!?，。！？]/u.test(text.slice(previous.text.length)) || s.speech === 'ja-JP')
+  ) {
+    previous.text = text;
+    previous.end = Math.min(time + 4, rows[index + 1]?.at ?? Infinity);
+    s.cueRevision = (s.cueRevision || 0) + 1;
+    return;
+  }
   if (previous && time > previous.at && time < previous.end) previous.end = time;
   if (!text) return;
   const row = { at: time, end: time + 4, text };

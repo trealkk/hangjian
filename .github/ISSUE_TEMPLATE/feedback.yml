@@ -1,0 +1,50 @@
+name: 行间体验反馈
+description: 记录一次使用体验、报告错译或提出建议
+title: "[体验] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你试用行间。这里的内容会公开，请用自拟例句或公开链接，不要粘贴私人对话、账号信息、密钥或敏感截图。
+        如果只是想反馈一件事，填前两项就好。
+  - type: dropdown
+    id: scene
+    attributes:
+      label: 你在用哪个功能？
+      options:
+        - 安装、更新或首次试译
+        - 网页双语或划词
+        - YouTube 或 Shorts
+        - X 视频字幕或本机听译
+        - 其他视频
+        - 术语表或模型连接
+        - 其他建议
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: 你想完成什么，实际体验如何？
+      description: 可以写下最顺手的地方、卡住的那一步，或你期待的结果。
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: 有方便重现的例子吗？
+      description: 错译可附自拟原句、实际译文和建议译法。视频可附公开链接、时间点和是否有 CC。请先去掉敏感信息。
+  - type: input
+    id: version
+    attributes:
+      label: 使用环境
+      description: 可填写弹窗底部版本号、系统、Chrome 版本、语言和所用翻译引擎。
+  - type: dropdown
+    id: rating
+    attributes:
+      label: 这一次体验，你有多满意？
+      options:
+        - "1 很不满意"
+        - "2 不满意"
+        - "3 一般"
+        - "4 满意"
+        - "5 很满意"

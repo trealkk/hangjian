@@ -1,3 +1,4 @@
+import { previewLine, cancelReview, reviewLine } from './review.js';
 import { provider } from '../shared/models.js';
 import { openTranscript, recordCue } from './transcript.js';
 import { glossary } from '../shared/glossary.js';
@@ -319,6 +320,7 @@ function mountVideo() {
       'seeking',
       () => {
         if (session !== s) return;
+        cancelReview(s);
         if (s.transcript?.seeking()) return;
         s.seq++;
         s.batch?.abort();
@@ -479,6 +481,8 @@ function mountVideo() {
       history,
       mode: s?.mode || preferences.mode(config),
       speech: !!s?.speech,
+      review: s?.review || null,
+      canReview: !!(s?.speech && (s.current || s.recent.length) && preferences.engine(config) === 'hybrid'),
       canListen: !!(
         xSite &&
         !s &&
@@ -498,6 +502,7 @@ function mountVideo() {
     if (changes.hjTerms) {
       protect = glossary(changes.hjTerms.newValue);
       if (session) {
+        cancelReview(session);
         session.protect = protect;
         session.seq++;
         session.batch?.abort();
@@ -549,6 +554,17 @@ function mountVideo() {
         const v = player();
         if (v && speechAvailable(v))
           start(v, true, true, msg.videoAction === 'listenJa' ? 'ja-JP' : 'en-US');
+      }
+      if (
+        xSite &&
+        session?.speech &&
+        live(session) &&
+        preferences.engine(config) === 'hybrid' &&
+        sender.url === chrome.runtime.getURL('popup.html')
+      ) {
+        if (msg.videoAction === 'previewLine') previewLine(session);
+        if (msg.videoAction === 'cancelReview') cancelReview(session);
+        if (msg.videoAction === 'reviewLine') void reviewLine(session, msg.reviewId, live);
       }
       if (msg.videoAction === 'transcript' && session && live(session)) {
         if (session.transcript) {

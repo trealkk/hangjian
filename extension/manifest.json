@@ -3,7 +3,7 @@
   "name": "Hangjian · 双语阅读",
   "short_name": "Hangjian",
   "description": "英日网页与视频字幕双语阅读。支持 Chrome 本地划词翻译、术语表、字幕文稿、单句循环、本机模型和手动开启的 Codex 精译。",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "options_page": "options.html",
   "minimum_chrome_version": "138",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwcGAXK6+tcCxgSErWhCKwIV1cyOhG3Ar9NwGQkE6HqUP5tizwyKiNYZF6fygi2t2+vI9bNgDmV72AuRlL2K3YuDpAmBB4TMm4jVtgwJfZ4zSB4CqB+iI7Yfz1KODyVtGxJQeK+TvkNfgu7LZewDg64UDmL6gc+IyMT25Rfb+MScjiK6ebIVLSmhJJqOJIMkiMutFjTkraxNrS+VKA63rZU2la9/OixJWPY0GOvLfwm+l37jgw8gx7k/YYDr4SAzVRNWYEDzq3PdHHF8kugrvJSlwzRJMr/m2H9zZpY27Ndvm3Vj3w49B/wDXoDcJdLHX5JZyrbUZK+JIBhTBiFFQLwIDAQAB",

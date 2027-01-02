@@ -7,6 +7,7 @@ const { version } = require('../package.json');
 // Use real layout, text tracks and event delivery. All resources come from
 // the build and fixtures. No Chrome profile, model download or native calls.
 function chromeFixture(version) {
+  const originURL = (name) => 'chrome-extension://test/' + name;
   const listeners = new Set();
   const database = {};
   const onMessage = { addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f) };
@@ -14,7 +15,7 @@ function chromeFixture(version) {
     new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(Error('Missing response to ' + JSON.stringify(message))), 3000);
       for (const listen of listeners)
-        listen(message, { id: 'test' }, (result) => {
+        listen(message, { id: 'test', url: originURL('popup.html') }, (result) => {
           clearTimeout(timer);
           resolve(result);
         });
@@ -31,6 +32,7 @@ function chromeFixture(version) {
             ? { translation: '沿着小路走到河边。' }
             : { codex: 'chatgpt', ollama: true, models: ['deepseek-r1:8b', 'qwen3:4b'] },
         getManifest: () => ({ version }),
+        getURL: originURL,
       },
       storage: {
         local: { get: async () => database, set: async (values) => Object.assign(database, values) },
@@ -61,11 +63,14 @@ function chromeFixture(version) {
         query: async () => [
           {
             id: 1,
-            url: location.hash.startsWith('#x')
-              ? 'https://x.com/home'
-              : location.hash === '#story'
-                ? 'https://www.anthropic.com/'
-                : 'https://www.youtube.com/watch?v=fixture',
+            url:
+              location.hash === '#new'
+                ? 'chrome://newtab/'
+                : location.hash.startsWith('#x')
+                  ? 'https://x.com/home'
+                  : location.hash === '#story'
+                    ? 'https://www.anthropic.com/'
+                    : 'https://www.youtube.com/watch?v=fixture',
           },
         ],
         sendMessage: async (id, msg) => {
@@ -73,7 +78,12 @@ function chromeFixture(version) {
             if (location.hash === '#x-speech') {
               video.canListen = true;
               if (msg.videoAction === 'listenEn')
-                Object.assign(video, { speech: true, on: true, engine: 'chrome' });
+                Object.assign(video, { speech: true, on: true, engine: 'chrome', canReview: true });
+              if (msg.videoAction === 'previewLine')
+                video.review = { id: 'current', text: 'A calm morning.', local: '一个宁静的早晨。' };
+              if (msg.videoAction === 'reviewLine' && msg.reviewId === video.review?.id)
+                video.review.result = '清晨很安静。';
+              if (msg.videoAction === 'cancelReview') video.review = null;
             }
             if (msg.videoAction === 'local') Object.assign(video, { on: true, engine: 'chrome' });
             if (msg.videoAction === 'toggle') video.on = !video.on;
@@ -230,7 +240,23 @@ async function run() {
     }
     await page.setViewportSize({ width: 400, height: 700 });
     console.log('Checking popup.html');
+    await page.goto(origin + '/popup.html?scene=new#new');
+    await page.waitForSelector('#trialRun:enabled');
+    assert(await page.locator('main').isHidden());
+    assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+    await page.click('#trialRun');
+    await page.getByText('译文 The last train leaves at 8:30 tonight.').waitFor();
+    await page.click('[data-lang=ja]');
+    await page.click('#trialRun');
+    await page.getByText('译文 今夜の最終電車は8時半に出発します。').waitFor();
+    await page.click('[data-lang=en]');
+    assert.equal(await page.evaluate(() => window.fixture.calls.length), 2);
+    if (process.env.HJ_CAPTURE)
+      await page.locator('body').screenshot({ path: process.env.HJ_CAPTURE + '/trial.png' });
     await page.goto(origin + '/popup.html#story');
+    await page.click('#trialToggle');
+    await page.waitForSelector('#trialRun:enabled');
+    await page.click('#trialExit');
     await page.waitForSelector('#primary:enabled');
     await page.waitForFunction(() => window.fixture.probe === false);
     assert(await page.locator('#videoSection').isHidden());
@@ -350,6 +376,28 @@ async function run() {
       assert.equal(await card.count(), 0);
     }
     assert.equal(await page.evaluate(() => window.fixture.calls.length), 3);
+    console.log('Checking local sentence context and cached toggles');
+    await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.textContent = 'Before that. We finally got home at noon. Do not include this.';
+      document.querySelector('main').prepend(p);
+      document.activeElement.blur();
+      p.scrollIntoView();
+      const offset = p.textContent.indexOf('home');
+      window.getSelection().setBaseAndExtent(p.firstChild, offset, p.firstChild, offset + 4);
+      return window.fixture.send({ hj: 'selection' });
+    });
+    await card.getByText('译文 home', { exact: true }).waitFor();
+    await card.getByText('看整句').click();
+    await card.getByText('译文 We finally got home at noon.', { exact: true }).waitFor();
+    if (process.env.HJ_CAPTURE) await page.screenshot({ path: process.env.HJ_CAPTURE + '/context.png' });
+    await card.getByText('返回选词').click();
+    await card.getByText('译文 home', { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.fixture.calls.slice(3)), [
+      'home',
+      'We finally got home at noon.',
+    ]);
+    await page.keyboard.press('Escape');
     console.log('Checking streaming updates and transient failures');
     async function streaming(bundle) {
       await page.goto(origin + '/article');
@@ -588,12 +636,23 @@ async function run() {
     await page.locator('#videoSection.featured').waitFor();
     assert.equal(await page.textContent('#videoToggle'), '翻译当前视频');
     assert.equal(await page.locator('#pin').isVisible(), true);
-    await page.goto(origin + '/popup.html#x-speech');
+    await page.goto(origin + '/popup.html?scene=speech#x-speech');
     await page.locator('#listenJa').waitFor();
+    assert.equal(await page.textContent('#videoTitle'), '视频听译');
+    assert.match(await page.textContent('#videoDetail'), /音频留在本机/);
     assert.equal(await page.textContent('#videoToggle'), '英语听译');
     assert.equal(await page.textContent('#videoPrivacy'), '');
     await page.click('#videoToggle');
     await page.getByText('关闭本机听译').waitFor();
+    await page.click('#previewLine');
+    await page.getByText('A calm morning.', { exact: true }).waitFor();
+    assert.match(await page.textContent('#reviewState'), /仅将上方原文发送给 OpenAI/);
+    if (process.env.HJ_CAPTURE)
+      await page.locator('body').screenshot({ path: process.env.HJ_CAPTURE + '/review.png' });
+    await page.click('#sendReview');
+    await page.getByText('精译 · 清晨很安静。').waitFor();
+    await page.click('#closeReview');
+    await page.locator('#reviewBox').waitFor({ state: 'hidden' });
     await page.goto('https://x.com/home');
     await page.evaluate(() => {
       const v = document.querySelector('video');
@@ -651,6 +710,10 @@ async function run() {
     await overlay.getByText('英语听译', { exact: true }).click();
     await overlay.getByText('译文 A calm morning.', { exact: true }).waitFor();
     assert.equal((await videoMessage('refine')).engine, 'chrome');
+    const preview = (await videoMessage('previewLine')).review;
+    assert.equal(preview.text, 'A calm morning.');
+    assert.equal((await videoMessage('reviewLine')).review.pending, undefined);
+    assert.equal((await videoMessage('cancelReview')).review, null);
     await xButton.click();
     assert.deepEqual(await page.evaluate(() => [window.fixture.aborted, window.fixture.audio.readyState]), [
       true,

@@ -13,6 +13,7 @@
         <h1>Hangjian</h1>
         <span id="host">双语阅读</span>
       </div>
+      <button id="trialToggle" aria-controls="trial" aria-expanded="false">试译一句</button>
       <button class="pair" id="settings" title="翻译设置">
         <svg viewBox="0 0 24 24">
           <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
@@ -22,6 +23,25 @@
         设置
       </button>
     </header>
+    <section id="trial" hidden aria-label="本机试译">
+      <div id="trialCard">
+        <div class="row">
+          <strong>本机试译</strong>
+          <div role="group" aria-label="样例语种">
+            <button data-lang="en" aria-pressed="true">英语</button>
+            <button data-lang="ja" aria-pressed="false">日语</button>
+          </div>
+        </div>
+        <blockquote id="trialText"></blockquote>
+        <div id="trialResult" role="status"></div>
+        <button id="trialRun" disabled>检查语言包…</button>
+        <p id="trialHelp"></p>
+      </div>
+      <p id="tryNext">
+        打开英日网页，点「开启网页双语」。在 X 看无字幕视频，点行间，选「英语听译」或「日语听译」。
+      </p>
+      <button id="trialExit">返回当前网页</button>
+    </section>
     <main>
       <section id="videoSection" hidden>
         <div class="row">
@@ -40,6 +60,17 @@
           ><button id="refine" hidden>开启 Codex 精译</button>
         </div>
         <p id="videoPrivacy"></p>
+        <button id="previewLine" hidden>用 Codex 精译这一句</button>
+        <div id="reviewBox" hidden>
+          <strong>本次只精译这一句</strong>
+          <div id="reviewText"></div>
+          <p id="reviewLocal"></p>
+          <p id="reviewState" role="status"></p>
+          <div class="actions">
+            <button id="closeReview">取消</button>
+            <button id="sendReview">确认发送给 Codex</button>
+          </div>
+        </div>
         <details id="recap" hidden>
           <summary>最近精译</summary>
           <ol></ol>
@@ -88,6 +119,15 @@
       </section>
     </main>
 
+    <footer>
+      <span>行间 · <span id="appVersion"></span></span
+      ><a
+        href="https://github.com/trealkk/hangjian/issues/new?template=feedback.yml"
+        rel="noreferrer noopener"
+        target="_blank"
+        >体验反馈 ↗</a
+      >
+    </footer>
     <script src="popup.js"></script>
   </body>
 </html>

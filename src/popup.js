@@ -1,3 +1,4 @@
+import { startTrial } from './trial.js';
 import { provider, codexReady } from './shared/models.js';
 import { base, read, readingStyle } from './shared/settings.js';
 import { startVideo } from './video/panel.js';
@@ -6,6 +7,8 @@ const el = (id) => document.getElementById(id);
 const primary = el('primary'),
   codex = el('codex'),
   auto = el('auto');
+el('appVersion').textContent = chrome.runtime.getManifest().version;
+const standaloneTrial = startTrial();
 let connection;
 let preferences = base,
   tab,
@@ -114,7 +117,7 @@ async function site(url) {
 async function openPopup() {
   const [active] = await chrome.tabs.query({ currentWindow: true, active: true });
   tab = active;
-  if (!/^https?:/.test(tab?.url || '')) return warn('请打开普通网页后使用');
+  if (!/^https?:/.test(tab?.url || '')) return standaloneTrial();
   const url = new URL(tab.url);
   el('host').textContent = url.hostname;
   preferences = await read();
@@ -138,7 +141,9 @@ async function openPopup() {
     });
     await site(url);
   } catch {
-    warn(ready ? '暂时无法更改站点权限' : '此页不允许扩展读取正文');
+    if (ready) warn('暂时无法更改站点权限');
+    else if (url.hostname === 'chromewebstore.google.com') standaloneTrial();
+    else warn('此页不允许扩展读取正文，可点「试译一句」检查语言包');
   }
 }
 primary.onclick = () => act(state.mode === 'off' ? 'local' : 'stop');
